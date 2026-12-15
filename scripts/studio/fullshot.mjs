@@ -20,12 +20,12 @@ await send('Emulation.setDeviceMetricsOverride', { width: +W, height: +VH, devic
 await send('Page.navigate', { url });
 await sleep(6000);
 // trigger lazy/scroll-reveal content, then return to top
-await send('Runtime.evaluate', { expression: `(async()=>{const h=document.documentElement.scrollHeight;for(let y=0;y<h;y+=400){scrollTo(0,y);await new Promise(r=>setTimeout(r,60));}scrollTo(0,0);})()`, awaitPromise: true });
+await send('Runtime.evaluate', { expression: `(async()=>{document.querySelectorAll('img[loading=lazy]').forEach(i=>i.loading='eager');const go=(y)=>scrollTo({top:y,behavior:'instant'}),h=document.documentElement.scrollHeight;for(let y=0;y<h;y+=400){go(y);await new Promise(r=>setTimeout(r,60));}go(0);})()`, awaitPromise: true });
 await send('Runtime.evaluate', { expression: "(()=>{const s=document.createElement('style');s.textContent='*{animation:none!important;transition:none!important}[class*=reveal],[class*=fade],[data-reveal],[data-aos]{opacity:1!important;transform:none!important;visibility:visible!important}';document.head.appendChild(s);document.querySelectorAll('.reveal').forEach(e=>e.classList.add('is-visible'))})()" }); await sleep(1500);
 if (process.env.UWG_SHOT_OPEN) { await send('Runtime.evaluate', { expression: "document.querySelectorAll('details').forEach(d=>{if(!d.closest(\"header,nav,[role=navigation]\"))d.open=true})" }); await sleep(800); }
 // wait until every image has loaded and decoded, fonts are ready and two frames have painted;
 // without this a large hero (async decode) can be captured blank on a cold cache
-await send('Runtime.evaluate', { expression: "(async()=>{await Promise.all([...document.images].map(i=>(i.complete?Promise.resolve():new Promise(r=>{i.addEventListener('load',r,{once:true});i.addEventListener('error',r,{once:true});setTimeout(r,8000);})).then(()=>i.decode?i.decode().catch(()=>{}):0)));await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));})()", awaitPromise: true }); await sleep(300);
+await send('Runtime.evaluate', { expression: "(async()=>{await Promise.all([...document.images].map(i=>(i.complete?Promise.resolve():new Promise(r=>{i.addEventListener('load',r,{once:true});i.addEventListener('error',r,{once:true});setTimeout(r,8000);})).then(()=>i.decode?Promise.race([i.decode().catch(()=>{}),new Promise(r=>setTimeout(r,8000))]):0)));await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));})()", awaitPromise: true }); await sleep(300);
 const m = await send('Page.getLayoutMetrics');
 const H = Math.ceil(m.result.cssContentSize.height);
 // note: headless captureBeyondViewport can still drop a decoded image (seen on a 1440 hero, ~1 in 3 runs) although the DOM

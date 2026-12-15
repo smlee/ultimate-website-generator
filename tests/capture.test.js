@@ -60,6 +60,11 @@ test('a built page shows the local file where it names the site\'s own full addr
   capture(dir, 'out/index.html'); assert.ok(I.imageSize(path.join(dir, 'uwg-docs/renders/index.desktop.png')).height > 12000); // each image came from the build, not from the live site
 });
 
+test('a long page with smooth scrolling and a lazy image near the end is captured, not left waiting', { timeout: 300000 }, () => {
+  const dir = project({ [`${C}index.html`]: '<!doctype html><html lang="en" style="scroll-behavior:smooth"><head><meta name="viewport" content="width=device-width"></head><body><h1 style="height:12000px">x</h1><img src="a.png" loading="lazy" alt="" width="9" height="9"><img src="never.png" loading="lazy" alt="" style="display:none"></body></html>', [`${C}a.png`]: mkPng(9, 9), [`${C}never.png`]: mkPng(9, 9) }, 'page-comps');
+  const start = Date.now(); capture(dir, `${C}index.html`); assert.ok(Date.now() - start < 100000); assert.ok(I.imageSize(path.join(dir, C, 'index.phone.png')).height > 12000);
+});
+
 test('the capture server answers a byte range, so a video can seek as it does from a file', async () => {
   const dir = project({ 'uwg-docs/comps/v.webm': '0123456789' }, 'page-comps'); const url = I.builtUrl(dir, path.join(dir, C, 'v.webm'));
   for (const [range, status, body, head] of [[null, 200, '0123456789', null], ['bytes=2-4', 206, '234', 'bytes 2-4/10'], ['bytes=7-', 206, '789', 'bytes 7-9/10'], ['bytes=-3', 200, '0123456789', null]]) {

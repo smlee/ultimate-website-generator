@@ -4,9 +4,9 @@ A skill for AI coding agents that takes a website from the first question to lau
 
 The main idea is order. The agent learns what the site is for, then who visits it, then writes the words, then shows you brand kits, then your whole website as a sample you can click through. It writes no production code until you have approved the website and its design system.
 
-![The review page, headed This is your brand kit, with the first of two kits for a made-up piano tuner](examples/larkmoor-piano-tuning/review-page.png)
+[![A made-up synthesizer shop: someone plays the instrument in the browser, the sand on it forms patterns, and the whole site changes color](examples/quern-synthesizer/demo.webp)](https://smlee.github.io/ultimate-website-generator/)
 
-The picture is the review page from the [example in this repository](examples/larkmoor-piano-tuning/README.md), a made-up piano tuner taken through the first five steps.
+**[Play it yourself](https://smlee.github.io/ultimate-website-generator/)** or **[watch the video with sound](https://smlee.github.io/ultimate-website-generator/quern.mp4)** (22 seconds). Quern is a made-up synthesizer maker. UWG and the Impeccable skill took it through the first five steps, up to an approved sample website. [See how it was made.](examples/quern-synthesizer/README.md)
 
 ## Who it suits
 

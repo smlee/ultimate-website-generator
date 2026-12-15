@@ -1,8 +1,0 @@
-{
-  "lists": [
-    { "name": "price sheet, every line", "lang": "en", "match": "present", "page": "prices.html", "items": ["Standard tuning About 90 minutes $165", "Pitch raise Added after two years or longer without tuning $80", "Evaluation Before you buy or accept a piano $95"] },
-    { "name": "towns served", "lang": "en", "match": "present", "page": "about.html", "items": ["Larkmoor", "Pell Harbor", "Stony Reach", "Whitcombe", "Ashby Mills"] },
-    { "name": "what to tell the tuner", "lang": "en", "match": "present", "page": "long-untuned.html", "items": ["Upright or grand", "When it was last tuned", "Any keys that stick or stay silent"] }
-  ],
-  "assets": []
-}

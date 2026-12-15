@@ -9,3 +9,5 @@ UWG was first built in November 2026 and used privately before this release.
 - `uwg capture` takes a desktop and a phone screenshot of each design and puts them on one HTML review page.
 - Studio mode, for several agents or models working on one project, with a named role for each.
 - Known limits and what has not been tested are in `README.md`.
+- A live example, Quern: https://smlee.github.io/ultimate-website-generator/
+- Fixed: `uwg capture` timed out on long pages with smooth scrolling and lazy images.

@@ -1,0 +1,57 @@
+{
+  "version": 4,
+  "startedAt": "2026-12-15T18:33:35.574Z",
+  "currentStep": "page-comps",
+  "completed": false,
+  "autoMode": false,
+  "archetype": "2",
+  "buildTarget": null,
+  "skillVersion": "2026.12.15",
+  "approvals": {
+    "discovery": {
+      "approvedAt": "2026-12-15T18:43:06.719Z",
+      "note": "Owner confirms the brief: one product, 690 dollars, US and Canada (invented for the example)",
+      "hashes": {
+        "uwg-docs/BUSINESS-BRIEF.md": "d71f628d90774fa2",
+        "PRODUCT.md": "2f6a69bc538c42d3"
+      }
+    },
+    "psychology-ia": {
+      "approvedAt": "2026-12-15T18:43:06.916Z",
+      "note": "Owner confirms play first, buy second, five pages (invented for the example)",
+      "hashes": {
+        "uwg-docs/EXPERIENCE-CONTRACT.md": "c0a3ec2205a81162"
+      }
+    },
+    "copy-narrative": {
+      "approvedAt": "2026-12-15T18:43:07.141Z",
+      "note": "Owner likes the plain voice and the headline (invented for the example)",
+      "hashes": {
+        "uwg-docs/EXPERIENCE-CONTRACT.md": "c0a3ec2205a81162"
+      }
+    },
+    "brand-kits": {
+      "approvedAt": "2026-12-15T19:05:24.866Z",
+      "note": "Owner picks Enamel, wants the mustard of Loud as a second color and the full-width sand (invented for the example)",
+      "hashes": {
+        "uwg-docs/BRAND-KIT.md": "69fceeed95b7740c",
+        "uwg-docs/brand-kits/brand-kit-a.html": "e009b0b59b207ea3",
+        "uwg-docs/brand-kits/brand-kit-b.html": "97077101a389d891",
+        "uwg-docs/brand-kits/brand-kit-c.html": "c51261fc4ae0beaa"
+      }
+    },
+    "page-comps": {
+      "approvedAt": "2026-12-15T19:34:51.874Z",
+      "note": "Owner approves the Enamel website: all five pages, desktop and phone, order screen included (invented for the example)",
+      "hashes": {
+        "uwg-docs/EXPERIENCE-CONTRACT.md": "9902a4cb03dead2f",
+        "uwg-docs/comps/about.html": "f6b5765875506e05",
+        "uwg-docs/comps/buy.html": "9714650b80530455",
+        "uwg-docs/comps/index.html": "52c8608147522310",
+        "uwg-docs/comps/instrument.html": "0da4d4192837e0cd",
+        "uwg-docs/comps/patches.html": "183ddc09afa4dcb4",
+        "uwg-docs/comps/site.css": "4d48455237af1d14"
+      }
+    }
+  }
+}

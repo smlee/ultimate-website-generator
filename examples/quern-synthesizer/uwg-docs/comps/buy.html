@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" data-enamel="rhubarb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buy: Quern</title>
+<meta name="description" content="Order a Quern in Rhubarb, Fennel or Beet. $690. This is an example shop: nothing is charged or sent.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#196b47">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script>try{var e=new URLSearchParams(location.search).get('enamel')||localStorage.getItem('quern-enamel');if(/^(rhubarb|fennel|beet)$/.test(e))document.documentElement.dataset.enamel=e}catch(x){}</script>
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top wrap">
+<a class="mark" href="index.html" aria-label="Quern, home"><svg viewBox="0 0 60 88" aria-hidden="true"><path fill-rule="evenodd" d="M30 .4a28.6 28.6 0 0 1 24.2 43.9c3 .9 4.4 3 4.4 6.200V82a5.600 5.600 0 0 1-5.600 5.600H7A5.600 5.600 0 0 1 1.400 82V50.500c0-3.200 1.400-5.300 4.400-6.200A28.600 28.600 0 0 1 30 .4Zm0 6.200a22.400 22.400 0 1 0 0 44.800 22.400 22.400 0 0 0 0-44.800ZM7.500 70v11.500h6V70Zm8 0v11.500h6V70Zm8 0v11.500h6V70Zm8 0v11.500h6V70Zm8 0v11.500h6V70Zm7.500 0v11.500h5.500V70Z"/><g fill="none" stroke="currentColor" stroke-width="2.200"><ellipse cx="30" cy="17.6" rx="4.4" ry="7" transform="rotate(0 30 29)"/><ellipse cx="30" cy="17.6" rx="4.4" ry="7" transform="rotate(60 30 29)"/><ellipse cx="30" cy="17.6" rx="4.4" ry="7" transform="rotate(120 30 29)"/><ellipse cx="30" cy="17.6" rx="4.4" ry="7" transform="rotate(180 30 29)"/><ellipse cx="30" cy="17.6" rx="4.4" ry="7" transform="rotate(240 30 29)"/><ellipse cx="30" cy="17.6" rx="4.4" ry="7" transform="rotate(300 30 29)"/></g></svg>Quern</a>
+<nav aria-label="Main"><a href="instrument.html">The instrument</a><a href="patches.html">Patches</a><a href="about.html">Questions</a></nav>
+
+</header>
+<main id="main" tabindex="-1">
+
+<div id="order-view" class="buy wrap"><div class="look"><img src="assets/rhubarb-three.webp" data-enamel-img="assets/*-three.webp" width="1600" height="1200" alt="Quern from above and to the side, in the enamel you chose" fetchpriority="high"></div>
+<form id="order" novalidate><h1 tabindex="-1">One Quern, please.</h1><p class="lead">This shop is made up. Fill it in with anything. Nothing is charged or sent, and your details aren’t kept.</p>
+<fieldset><legend>Enamel</legend><div class="pick"><label><input type="radio" name="enamel" value="rhubarb" data-enamel-set="rhubarb" checked><i style="--c:#ffa9ba;--g:#196b47"></i>Rhubarb</label><label><input type="radio" name="enamel" value="fennel" data-enamel-set="fennel"><i style="--c:#16653f;--g:#f5b301"></i>Fennel</label><label><input type="radio" name="enamel" value="beet" data-enamel-set="beet"><i style="--c:#a90f2b;--g:#ff8fa3"></i>Beet</label></div></fieldset>
+<fieldset><legend>Something to carry it in</legend><label class="tick"><input type="checkbox" name="sleeve"><span>Felt sleeve, $58</span></label></fieldset>
+<fieldset><legend>Where it goes</legend><div class="field"><label for="country">Country</label><select id="country" name="country" autocomplete="country"><option value="US">United States</option><option value="CA">Canada</option></select></div><div class="field"><label for="name">Name</label><input id="name" name="name" type="text" autocomplete="name" aria-describedby="name-error" enterkeyhint="next"><span class="err" id="name-error" role="alert"></span></div><div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" aria-describedby="email-error" inputmode="email" enterkeyhint="next"><span class="err" id="email-error" role="alert"></span></div><div class="field"><label for="street">Street and number</label><input id="street" name="street" type="text" autocomplete="street-address" aria-describedby="street-error" enterkeyhint="next"><span class="err" id="street-error" role="alert"></span></div><div class="pair"><div class="field"><label for="city">City</label><input id="city" name="city" type="text" autocomplete="address-level2" aria-describedby="city-error" enterkeyhint="next"><span class="err" id="city-error" role="alert"></span></div><div class="field"><label for="zip" id="zip-label">ZIP code</label><input id="zip" name="zip" type="text" autocomplete="postal-code" aria-describedby="zip-error" enterkeyhint="done"><span class="err" id="zip-error" role="alert"></span></div></div></fieldset>
+<div class="sum" aria-live="polite"><div><span>Quern in <span data-enamel-name>Rhubarb</span></span><span>$690</span></div><div id="sum-sleeve" hidden><span>Felt sleeve</span><span>$58</span></div><div><span>Shipping</span><span id="sum-ship">Free</span></div><div class="all"><span>Total</span><span data-total>$690</span></div></div>
+<button class="btn" type="submit"><span>Place my order</span></button>
+<ul class="terms"><li>Free shipping in the United States, $30 to Canada</li><li>Leaves the workshop within five working days</li><li>Sixty days to send it back, and we pay for the return</li><li>Three-year warranty</li></ul></form></div>
+<section id="done" class="done wrap" hidden><div><h1 tabindex="-1">That would be a Quern.</h1><p class="lead">Thanks, <span id="done-name">you</span>. This is a made-up shop. Nothing was charged or sent, and your details are already gone.</p><p class="lead">The figure is real, though. It was drawn from your name, and nobody else sees it.</p><div class="row"><a class="btn" href="index.html">Back to playing</a><button class="btn quiet" id="again" type="button">Order again</button></div></div><div class="dish"><canvas data-figure data-note="62" data-grains="12000" data-size="1.5" aria-hidden="true"></canvas></div></section>
+</main>
+<footer class="foot wrap">
+<nav aria-label="Footer"><a href="index.html">Play</a><a href="instrument.html">The instrument</a><a href="patches.html">Patches</a><a href="about.html">Questions</a><a href="buy.html">Buy</a></nav>
+<p>A made-up company. <a href="https://github.com/smlee/ultimate-website-generator">Example site made with UWG</a></p>
+</footer>
+<p id="live" class="sr" role="status"></p>
+</body>
+</html>

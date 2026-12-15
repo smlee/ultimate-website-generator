@@ -1,0 +1,30 @@
+# Publishes the example website: https://smlee.github.io/ultimate-website-generator/
+name: Example website
+on:
+  push:
+    branches: [main]
+    paths: [examples/quern-synthesizer/**, .github/workflows/example.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: example
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp -r examples/quern-synthesizer/uwg-docs/comps _site
+          cp -r examples/quern-synthesizer/uwg-docs/brand-kits _site/
+          gh release download example-video --repo "$GITHUB_REPOSITORY" --pattern quern.mp4 --dir _site # kept out of the repo, so installs stay small
+          sed -i 's#\.\./comps/#../#g' _site/brand-kits/*.html
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4
