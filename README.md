@@ -79,7 +79,7 @@ You don't have to learn these. The agent runs them for you. To run one yourself,
 | `uwg lint <project>` | Checks the pages for filler phrases, missing facts and design faults. |
 | `uwg brief <project> --task <task.md>` | Writes the instructions for another agent or model. |
 
-`uwg --help` lists every option.
+Run `uwg` on its own to list every option.
 
 ## How you review a design
 
