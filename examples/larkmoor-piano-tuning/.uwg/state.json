@@ -1,0 +1,56 @@
+{
+  "version": 4,
+  "startedAt": "2026-12-15T17:36:36.484Z",
+  "currentStep": "design-system",
+  "completed": false,
+  "autoMode": false,
+  "archetype": "4",
+  "buildTarget": null,
+  "skillVersion": "2026.12.15",
+  "approvals": {
+    "discovery": {
+      "approvedAt": "2026-12-15T17:38:40.579Z",
+      "note": "Owner confirmed the brief on the first call (invented for the example)",
+      "hashes": {
+        "uwg-docs/BUSINESS-BRIEF.md": "c511435cc3854e73",
+        "PRODUCT.md": "b02798a2809bdf3a"
+      }
+    },
+    "psychology-ia": {
+      "approvedAt": "2026-12-15T17:38:40.753Z",
+      "note": "Owner confirmed the buyer, the pages and the prices on Home (invented for the example)",
+      "hashes": {
+        "uwg-docs/EXPERIENCE-CONTRACT.md": "7431d71db4544e0e"
+      }
+    },
+    "copy-narrative": {
+      "approvedAt": "2026-12-15T17:38:46.701Z",
+      "note": "Owner approved the copy (invented for the example)",
+      "hashes": {
+        "uwg-docs/EXPERIENCE-CONTRACT.md": "7431d71db4544e0e"
+      }
+    },
+    "brand-kits": {
+      "approvedAt": "2026-12-15T17:38:40.660Z",
+      "note": "Owner liked Kit A, Unison, best (invented for the example)",
+      "hashes": {
+        "uwg-docs/BRAND-KIT.md": "8990041642f70203",
+        "uwg-docs/brand-kits/brand-kit-a.html": "9d0353715f6d374b",
+        "uwg-docs/brand-kits/brand-kit-b.html": "d4315333e109e281"
+      }
+    },
+    "page-comps": {
+      "approvedAt": "2026-12-15T17:43:26.042Z",
+      "note": "Owner approved the website (invented for the example)",
+      "hashes": {
+        "uwg-docs/EXPERIENCE-CONTRACT.md": "7431d71db4544e0e",
+        "uwg-docs/comps/about.html": "574af04904d4eca4",
+        "uwg-docs/comps/before-you-take-a-piano.html": "2f87ca63e48a9abb",
+        "uwg-docs/comps/index.html": "8519023bd179e50f",
+        "uwg-docs/comps/long-untuned.html": "f18732d59e2163a3",
+        "uwg-docs/comps/prices.html": "88914b33d22e2cd0",
+        "uwg-docs/comps/site.css": "13f5b27965d2eb36"
+      }
+    }
+  }
+}

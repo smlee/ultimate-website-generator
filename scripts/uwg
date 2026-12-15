@@ -1,0 +1,1858 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const SKILL_DIR = path.resolve(__dirname, '..');
+
+const ARCHETYPES = {
+  '1': 'Seoul / East Asian Quiet Luxury, Beauty & Care (05 §1)',
+  '2': 'Western Considered Consumer & Wellness (05 §2)',
+  '3': 'High-Craft B2B / Tech / SaaS & Agency (05 §3)',
+  '4': 'High-Trust Local & Call-First Service (05 §4)'
+};
+
+const STEPS = [
+  {
+    slug: 'discovery',
+    name: 'Discovery & Business Foundation',
+    playbook: 'reference/step-1-discovery.md',
+    needsApproval: true,
+    patternSlices: (arch) => [
+      'patterns/02-cro-psychology-copy.md (§2 Positioning & Desire Mining)',
+      `patterns/05-live-benchmark-teardowns.md (§0 Baseline + Archetype ${arch || '1-4'} Traps ONLY)`
+    ],
+    artifacts: (dir) => [path.join(dir, 'uwg-docs', 'BUSINESS-BRIEF.md'), path.join(dir, 'PRODUCT.md')],
+    desc: 'Capture commercial winning, disqualifiers, 6 dimensions, real alternatives, contact ops, claims ledger, and asset reality.'
+  },
+  {
+    slug: 'psychology-ia',
+    name: 'Buyer Psychology, Conversion Action & IA',
+    playbook: 'reference/step-2-psychology-ia.md',
+    needsApproval: true,
+    patternSlices: () => [
+      'patterns/02-cro-psychology-copy.md (§1, §3–§5)',
+      'patterns/03-ux-interaction-ergonomics.md (§1, §2.2, §4)'
+    ],
+    artifacts: (dir) => [path.join(dir, 'uwg-docs', 'EXPERIENCE-CONTRACT.md')],
+    desc: 'First answer why the buyer wants this kind of provider and what they must feel before acting (§0); then define route topology, risk-ordered sequence, Conversion-Action Engine, and tracked behavioral hypotheses.'
+  },
+  {
+    slug: 'copy-narrative',
+    name: 'Brand Narrative, Voice & Real Copy',
+    playbook: 'reference/step-3-copy-narrative.md',
+    needsApproval: true,
+    patternSlices: () => [
+      'patterns/02-cro-psychology-copy.md (§6 Copy & VoC Specificity)',
+      'patterns/04-seo-aeo-authority.md (§1.3 Non-Hero Answer-Lead & Info Gain ONLY)'
+    ],
+    artifacts: (dir) => [path.join(dir, 'uwg-docs', 'EXPERIENCE-CONTRACT.md')],
+    desc: 'Write & ruthlessly edit real EN/i18n copy before visual layout.'
+  },
+  {
+    slug: 'brand-kits',
+    role: 'design',
+    name: 'Brand Kits',
+    playbook: 'reference/step-4-brand-kits.md',
+    needsApproval: true,
+    patternSlices: (arch, eastAsian) => [
+      `patterns/01-visual-grid-type-luxury.md (§2–§4 Typography, Color & Demographic Register${eastAsian ? ', §6 Korean & East Asian Type' : ''})`,
+      `patterns/05-live-benchmark-teardowns.md (§0 + Archetype ${arch || '1-4'} ONLY)`
+    ],
+    artifacts: (dir) => [path.join(dir, 'uwg-docs', 'BRAND-KIT.md'), ...designFiles(dir, 'brand-kits')],
+    desc: 'Design 2–3 brand kits (logo, colors, type, buttons, motion), each one live HTML page with a small preview of a page, show them on one review page, and change them until the person likes the direction. Then write the choice in BRAND-KIT.md. No full website yet.'
+  },
+  {
+    slug: 'page-comps',
+    role: 'design',
+    name: 'Website Design',
+    playbook: 'reference/step-5-page-comps.md',
+    needsApproval: true,
+    patternSlices: () => [
+      'patterns/01-visual-grid-type-luxury.md (§1 Grid/Fold, §3.1 Hero Budgets, §5 Structural Bans)',
+      'patterns/05-live-benchmark-teardowns.md (§5 Pre-Comp Forensic Gate)'
+    ],
+    artifacts: (dir) => [path.join(dir, 'uwg-docs', 'EXPERIENCE-CONTRACT.md'), ...designFiles(dir, 'comps')],
+    desc: 'Build the complete sample website from the chosen brand kit (uwg-docs/comps/: every main page, real linked files, shared CSS and JS, the main action working on screen and sending nothing), show it, and improve it. The brand kit may still change here. Then lock §6.'
+  },
+  {
+    slug: 'design-system',
+    role: 'design',
+    name: 'Design System & Component Foundation',
+    playbook: 'reference/step-6-design-system.md',
+    needsApproval: true,
+    patternSlices: () => ['patterns/01-visual-grid-type-luxury.md (§3.3 Crop, Tonal Integration & CSS Primitives)'],
+    artifacts: (dir) => [path.join(dir, 'DESIGN.md'), path.join(dir, '.impeccable', 'design.json'), path.join(docsDir(dir), 'DESIGN-SYSTEM.md'), ...designFiles(dir, 'design-system')],
+    desc: 'Turn the locked kit and approved comps into an approved atomic system (DESIGN.md tokens, DESIGN-SYSTEM.md inventory, specimen) before any production code.'
+  },
+  {
+    slug: 'build-plumbing',
+    role: 'code',
+    name: 'Measured Build, Plumbing & 2026 SEO/AEO',
+    playbook: 'reference/step-7-build-plumbing.md',
+    needsApproval: false,
+    patternSlices: () => [
+      'patterns/03-ux-interaction-ergonomics.md (§2.3, §5)',
+      'patterns/04-seo-aeo-authority.md (§1.2, §1.4, §2.1, §2.2, §2.3 matching vertical, §3.2, §3.3)'
+    ],
+    artifacts: (dir) => [path.join(dir, 'uwg-docs', 'BUSINESS-BRIEF.md'), path.join(dir, 'uwg-docs', 'BRAND-KIT.md'), path.join(dir, 'uwg-docs', 'EXPERIENCE-CONTRACT.md')],
+    desc: 'Build faithfully to locked Brand Kit & approved Page Comps via impeccable + real plumbing + static/SSR SEO/AEO + @graph JSON-LD.'
+  },
+  {
+    slug: 'polish-launch',
+    role: 'critique',
+    name: 'Bounded Polish, Observable Proof & Launch Loop',
+    playbook: 'reference/step-8-polish-launch.md',
+    needsApproval: true,
+    patternSlices: () => [
+      'patterns/01-visual-grid-type-luxury.md (§5.2 Pre-Ship Gate)',
+      'patterns/03-ux-interaction-ergonomics.md (§6 Pre-Ship Gate)',
+      'patterns/04-seo-aeo-authority.md (§3.1, §4.1, §4.3, §5 Pre-Ship Gate)',
+      'patterns/05-live-benchmark-teardowns.md (§5 Forensic Gate)'
+    ],
+    artifacts: (dir) => [path.join(dir, 'uwg-docs', 'RELEASE-RECORD.md'), path.join(dir, 'DESIGN.md'), path.join(dir, '.impeccable', 'design.json')],
+    desc: 'Run bounded impeccable polish, verify safety floors + plumbing receipt + real renders, generate DESIGN.md, and lock RELEASE-RECORD.md.'
+  }
+];
+// Steps are identified by slug; the number is their position, derived here and used only for display and --step <n>.
+STEPS.forEach((s, i) => { s.num = i + 1; });
+const stepBySlug = (slug) => STEPS.find((s) => s.slug === slug);
+const stepIndex = (slug) => STEPS.findIndex((s) => s.slug === slug);
+const isBefore = (slug, ref) => stepIndex(slug) < stepIndex(ref);
+const atOrAfter = (slug, ref) => stepIndex(slug) >= stepIndex(ref);
+const resolveStep = (v) => stepBySlug(v) || (/^\d+$/.test(String(v)) ? STEPS[parseInt(v, 10) - 1] : null) || null; // --step <n|slug>
+
+
+const SAFE_HTML_TAGS = new Set([
+  'html', 'head', 'body', 'main', 'header', 'footer', 'nav', 'section', 'article', 'aside',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'div', 'span', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+  'table', 'thead', 'tbody', 'tr', 'th', 'td', 'form', 'input', 'button', 'label', 'select', 'textarea',
+  'img', 'figure', 'figcaption', 'picture', 'source', 'svg', 'details', 'summary', 'dialog',
+  'strong', 'em', 'b', 'i', 'small', 'code', 'pre', 'dfn', 'cite', 'q', 'time', 'br', 'hr',
+  'meta', 'link', 'script', 'style', 'title', 'noscript', 'blockquote', 'address', 'template'
+]);
+
+function docsDir(dir) {
+  return path.join(dir, 'uwg-docs');
+}
+// true when p is inside root (not equal to it); path.relative avoids the "/a/bc" vs "/a/b" prefix bug
+const isUnder = (p, root) => { const r = path.relative(root, p); return r !== '' && !r.startsWith('..') && !path.isAbsolute(r); };
+// the folder holding the built site: the declared build target, else the project
+const buildRoot = (dir, state) => (state.buildTarget ? path.resolve(dir, state.buildTarget) : dir);
+
+function statePath(dir) {
+  return path.join(dir, '.uwg', 'state.json');
+}
+
+// What an approval covers of a design: every page and stylesheet in its step's folder.
+const designFiles = (dir, folder) => findFiles(path.join(docsDir(dir), folder), /\.(?:html|css)$/i);
+function readState(dir) {
+  const p = statePath(dir);
+  if (!fs.existsSync(p)) {
+    console.error(`ERROR: No UWG state found at ${p}. Run: uwg start ${dir}`);
+    process.exit(2);
+  }
+  const bad = (why) => { console.error(`ERROR: ${p} cannot be used: ${why}. It was left unchanged; restore it from a backup, or begin again with: uwg start ${dir} --restart`); process.exit(2); };
+  let s; try { s = JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { bad(`not valid JSON (${e.message})`); }
+  if (!s || typeof s !== 'object') bad('it holds no project state');
+  if (s.version !== 4) bad(`its state version is ${s.version}, and this skill reads version 4 only`);
+  if (!stepBySlug(s.currentStep)) bad(`step "${s.currentStep}" is not a step of this skill (${STEPS.map((x) => x.slug).join(', ')})`);
+  return s;
+}
+
+function studioDir(dir, slug) {
+  return path.join(docsDir(dir), 'studio', slug);
+}
+
+function writeState(dir, state) {
+  fs.mkdirSync(path.join(dir, '.uwg'), { recursive: true });
+  fs.writeFileSync(statePath(dir), JSON.stringify(state, null, 2) + '\n', 'utf8');
+}
+
+function readFileIfExists(p) {
+  return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
+}
+
+function sha256File(p) {
+  if (!fs.existsSync(p)) return 'MISSING';
+  return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0, 16);
+}
+
+function computeStepHashes(dir, step) {
+  const out = {};
+  for (const f of step.artifacts(dir)) {
+    out[path.relative(dir, f)] = sha256File(f);
+  }
+  return out;
+}
+
+function findPlaceholderTokens(text) {
+  const hits = [];
+  const bracketRe = /\[(?:e\.g\.|Business Name|Exact |Specific |Name|TODO|TBD)[^\]]*\]/gi;
+  let m;
+  while ((m = bracketRe.exec(text)) !== null) hits.push(m[0]);
+  if (/\b(?:TODO:|TBD\b|FIXME:|XXX:|lorem ipsum)/i.test(text)) hits.push('TODO/TBD/FIXME/lorem ipsum');
+
+  const strippedCode = text.replace(/`[^`\n]+`/g, '');
+  const angleRe = /<([^>\n]{2,80})>/g;
+  while ((m = angleRe.exec(strippedCode)) !== null) {
+    const inner = m[1].trim();
+    if (inner.startsWith('/') || inner.startsWith('!') || inner.startsWith('http://') || inner.startsWith('https://')) continue;
+    const tagWord = inner.split(/[\s/>]/)[0].toLowerCase();
+    if (SAFE_HTML_TAGS.has(tagWord)) continue;
+    if (/^[A-Za-z0-9_.\s/,|:'"()–—\-&+→]+$/.test(inner) && /[A-Za-z]{2,}/.test(inner)) {
+      hits.push(`<${inner}>`);
+    }
+  }
+  return [...new Set(hits)].slice(0, 6);
+}
+
+function getSectionSlice(md, headingPrefix) {
+  const lines = md.split(/\r?\n/);
+  let start = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith(headingPrefix)) {
+      start = i + 1;
+      break;
+    }
+  }
+  if (start === -1) return null;
+  let end = lines.length;
+  for (let i = start; i < lines.length; i++) {
+    if (/^##\s+/.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  return lines.slice(start, end).join('\n');
+}
+
+function checkRequiredSections(md, fileName, headings, errors, minChars = 40) {
+  for (const h of headings) {
+    const slice = getSectionSlice(md, h);
+    if (slice === null) {
+      errors.push(`${fileName} missing section: "${h}"`);
+    } else {
+      const compact = slice.replace(/[\s|`\-*>#:]+/g, '');
+      if (compact.length < minChars) {
+        errors.push(`${fileName} section "${h}" is empty or stubbed (${compact.length} chars; need ≥${minChars}).`);
+      }
+    }
+  }
+}
+
+function isRealRasterImage(filePath, minBytes = 15000) {
+  if (!fs.existsSync(filePath)) return { ok: false, reason: 'missing' };
+  const stat = fs.statSync(filePath);
+  if (stat.size < minBytes) return { ok: false, reason: `too small (${stat.size}B < ${minBytes}B)` };
+  const buf = Buffer.alloc(12);
+  const fd = fs.openSync(filePath, 'r');
+  try { fs.readSync(fd, buf, 0, 12, 0); } finally { fs.closeSync(fd); }
+  const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
+  const isJpg = buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF;
+  const isWebp = buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
+  if (!isPng && !isJpg && !isWebp) return { ok: false, reason: 'invalid PNG/JPEG/WebP magic bytes' };
+  return { ok: true, size: stat.size };
+}
+
+// Pixel size of a PNG, JPEG or WebP from its header (no dependencies). Returns { width, height } or null.
+function imageSize(filePath) {
+  let buf;
+  try { buf = fs.readFileSync(filePath); } catch { return null; }
+  if (buf.length > 24 && buf[0] === 0x89 && buf.toString('ascii', 12, 16) === 'IHDR') return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  if (buf[0] === 0xFF && buf[1] === 0xD8) {
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xFF) { i++; continue; }
+      const marker = buf[i + 1];
+      if (marker >= 0xC0 && marker <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(marker)) return { width: buf.readUInt16BE(i + 7), height: buf.readUInt16BE(i + 5) };
+      i += 2 + buf.readUInt16BE(i + 2);
+    }
+    return null;
+  }
+  if (buf.length > 30 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
+    const chunk = buf.toString('ascii', 12, 16);
+    if (chunk === 'VP8X') return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
+    if (chunk === 'VP8L') { const b = buf.readUInt32LE(21); return { width: 1 + (b & 0x3FFF), height: 1 + ((b >> 14) & 0x3FFF) }; }
+    if (chunk === 'VP8 ') return { width: buf.readUInt16LE(26) & 0x3FFF, height: buf.readUInt16LE(28) & 0x3FFF };
+  }
+  return null;
+}
+
+// The one file walker. Symlinked directories are not followed (symlinked files are listed). onEntry sees every entry, including pruned folders.
+function walkFiles(root, { match = () => true, skipDir = () => false, maxDepth = Infinity, onEntry = null } = {}, depth = 0, out = []) {
+  if (depth > maxDepth || !fs.existsSync(root)) return out;
+  for (const e of fs.readdirSync(root, { withFileTypes: true })) {
+    const full = path.join(root, e.name);
+    if (onEntry) onEntry(e, full, root);
+    if (e.isDirectory()) { if (!skipDir(e.name, full, root)) walkFiles(full, { match, skipDir, maxDepth, onEntry }, depth + 1, out); }
+    else if (match(e.name, full)) out.push(full);
+  }
+  return out;
+}
+// Design and built-page lookups (depth cap, dotfiles and UWG work folders skipped), as a call into the walker.
+const LEGACY_SKIP = new Set(['node_modules', 'concepts', 'extracted', 'uwg-docs', '_qa']);
+function findFiles(dir, extRe, maxDepth = 6) {
+  // a dangling symlink is not a file any caller can read
+  return walkFiles(dir, { maxDepth, match: (n) => !n.startsWith('.') && !LEGACY_SKIP.has(n) && extRe.test(n), skipDir: (n) => n.startsWith('.') || LEGACY_SKIP.has(n) }).filter(isRegularFile);
+}
+
+// ---------- HTML ----------
+// The one reader of HTML: its tags and the text between them, in order. Attributes come in any order and quoting; comments are skipped; what a <script> or <style> holds is its `body`, and what a <title> or <textarea> holds is text. A self-closed component (<Script />) holds nothing.
+// It also reads source templates, so a "<" that opens no tag (a<b) cannot swallow the next real tag.
+const ENTITY = { amp: '&', quot: '"', apos: "'", '#39': "'", '#x27': "'" };
+function readHtml(html) {
+  const out = []; const next = /<!--(?:-?>|[\s\S]*?(?:-->|$))|<[!?][^<>]*>|<(\/?)([a-z][^\s/<>]*)/gi; const attr = /[\s/]*([^\s/<>][^\s/<>=]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s<>]*)))?/y;
+  let from = 0; let m; const text = (to) => { if (to > from) out.push({ name: '', attrs: {}, body: '', text: html.slice(from, to) }); };
+  while ((m = next.exec(html))) {
+    text(m.index); from = next.lastIndex; if (!m[2]) continue;
+    const t = { name: m[2].toLowerCase(), close: !!m[1], attrs: Object.create(null), body: '', text: '' }; out.push(t);
+    for (let a; (attr.lastIndex = from, a = attr.exec(html)); from = attr.lastIndex) { const k = a[1].toLowerCase(); if (!(k in t.attrs)) t.attrs[k] = (a[2] ?? a[3] ?? a[4] ?? '').replace(/&(amp|quot|apos|#39|#x27);/gi, (x, e) => ENTITY[e.toLowerCase()]).trim(); }
+    const tail = html.slice(from).match(/^[\s/]*>?/)[0]; from += tail.length;
+    if (!t.close && /^(?:script|style|title|textarea)$/.test(t.name) && (!tail.includes('/') || /^(?:script|style)$/.test(m[2]))) {
+      const end = new RegExp(`</${t.name}`, 'ig'); end.lastIndex = from; const e = end.exec(html);
+      if (e) { if (/^s/.test(t.name)) t.body = html.slice(from, e.index); else text(e.index); from = e.index; }
+    }
+    next.lastIndex = from;
+  }
+  text(html.length); return out;
+}
+const openTags = (tags, name) => tags.filter((t) => t.name === name && !t.close);
+const visibleText = (tags) => tags.map((t) => t.text || ' ').join('').replace(/\s+/g, ' ').trim();
+const relIs = (t, rel) => t.name === 'link' && new RegExp(`(?:^|\\s)${rel}(?:\\s|$)`, 'i').test(t.attrs.rel || '');
+
+// ---------- The built site as a visitor gets it ----------
+// A Next.js server build (<dist>/server/app or <dist>/server/pages) keeps its client files in <dist>/static and leaves public/ in the project.
+const nextDist = (target) => { const d = path.dirname(path.dirname(target)); return /[\\/]server[\\/](?:app|pages)$/.test(target) && fs.existsSync(path.join(d, 'static')) ? d : null; };
+const siteRoots = (target) => { const d = nextDist(target); return [['/', target], ...(d ? [['/_next/static/', path.join(d, 'static')], ['/', path.join(path.dirname(d), 'public')]] : [])]; };
+// The one rule from a root-absolute URL to its file: decoded, without its query; Next.js's image service (/_next/image?url=…) stands for the image it names.
+// The lint server runs this same function (its source is passed on), so it uses nothing but its arguments.
+function siteLookup(fs, path, roots, url) {
+  let p; try { const u = new URL(url.replace(/&amp;/g, '&'), 'http://x'); p = decodeURIComponent(u.pathname); if (p === '/_next/image') p = u.searchParams.get('url') || ''; } catch { return null; }
+  for (const [at, r] of roots) { const f = path.join(r, p.slice(at.length)); if (p.startsWith(at) && f.startsWith(path.join(r, path.sep)) && fs.existsSync(f) && fs.statSync(f).isFile()) return f; }
+  return null;
+}
+// What the local server may hand to a page: a file whose real place is in one of these folders (whole names), never a .env file or anything in .git. The server runs this source too.
+function mayServe(fs, path, folders, f) {
+  const inside = (p) => folders.some((d) => { const rel = path.relative(d, p); return !/^\.\.(?:[\\/]|$)|(?:^|[\\/])\.(?:env[^\\/]*|git)(?:[\\/]|$)/i.test(rel) && !path.isAbsolute(rel); });
+  return inside(f) && inside(fs.realpathSync(f));
+}
+const servedFolders = (dir, root) => [dir, ...siteRoots(root).map(([, r]) => r), fs.realpathSync(dir), fs.realpathSync(root)];
+const siteFile = (target, url) => siteLookup(fs, path, servedRoots(target), url);
+// A site built for a base path (/repo, /docs/v2) links /repo/css/a.css and keeps the file at css/a.css. It is one path for the whole site: the build has no such folder, at least two linked files are there without it, and no stylesheet or script is found under its own link. Any other path that is not there stays missing.
+const _bases = new Map();
+function siteBase(target) {
+  if (!_bases.has(target)) {
+    const roots = siteRoots(target); const refs = new Map(); const found = new Map();
+    for (const f of findFiles(target, /\.html$/i)) for (const t of readHtml(fs.readFileSync(f, 'utf8'))) for (const ref of [t.attrs.href, t.attrs.src]) if (/^\/[^/]/.test(ref || '')) refs.set(ref, refs.get(ref) || t.name === 'script' || relIs(t, 'stylesheet'));
+    const direct = [...refs].some(([ref, code]) => code && siteLookup(fs, path, roots, ref));
+    if (!direct) for (const ref of refs.keys()) for (let i = ref.indexOf('/', 1); i > 0; i = ref.indexOf('/', i + 1)) { const f = siteLookup(fs, path, roots, ref.slice(i)); if (f) { const at = ref.slice(0, i); found.set(at, (found.get(at) || new Set()).add(f)); break; } }
+    const bases = [...found].filter(([at, files]) => files.size > 1 && !roots.some(([, r]) => fs.existsSync(path.join(r, at))));
+    _bases.set(target, bases.length === 1 ? bases[0][0] : '');
+  }
+  return _bases.get(target);
+}
+const servedRoots = (target) => { const base = siteBase(target); return siteRoots(target).flatMap(([at, r]) => [[at, r], ...(base ? [[base + at, r]] : [])]); };
+// The pages Next.js wrote by itself, file to kind: its own error pages, and the stub it leaves for a redirect. Judged by the page, because a project's source does not tell:
+// [lang]/not-found.tsx, error.tsx and global-error.tsx leave Next.js's page in the build, and a [lang] route can write a real /500 (checked on 16.2.11 builds).
+function frameworkPages(target, files) {
+  const found = new Map(); if (!nextDist(target) && !findFiles(path.join(target, '_next', 'static'), /\.js$/i).length) return found;
+  for (const f of files) {
+    const html = fs.readFileSync(f, 'utf8'); const tags = readHtml(html); const text = visibleText(tags); if (text.length > 200 || openTags(tags, 'main').length) continue;
+    if (isErrorPage(target, f) && /^(?:404|500): (?:This page could(?:n['’]t load| not be found)|Internal Server Error)/.test(text)) found.set(f, 'error page');
+    else if (openTags(tags, 'html').some((t) => t.attrs.id === '__next_error__') && html.includes('NEXT_REDIRECT;')) found.set(f, 'redirect');
+  }
+  return found;
+}
+// Served with an error status, so search engines never list it: no search rule applies (Next.js itself puts noindex on it). Only at the site root or in a language's or country's folder (/ko/404, /us/404, /en_US/404); /cars/500 is an ordinary page.
+const isErrorPage = (target, f) => /^(?:[a-z]{2}(?:[-_][a-z]{2,4})*[\\/])?(?:404|500|_not-found|_global-error)(?:[\\/]index)?\.html$/i.test(path.relative(target, f));
+// A page with its tags, and the local file a reference in it names: relative, root-absolute, or with the site's own full address (the canonical's, with or without www.). undefined: not local. null: local, but not there.
+const hostOf = (url) => { try { return new URL(url, 'http://x').host.replace(/^www\./, ''); } catch { return ''; } };
+function openPage(file, root = null) {
+  const tags = readHtml(fs.readFileSync(file, 'utf8')); const canonical = tags.find((t) => relIs(t, 'canonical') && /^https?:/i.test(t.attrs.href)); const own = canonical && hostOf(canonical.attrs.href);
+  const local = (ref, from = file) => {
+    if (/^(?:https?:)?\/\//i.test(ref)) { if (!root || !own || hostOf(ref) !== own) return undefined; const u = new URL(ref, 'http://x'); ref = u.pathname + u.search; }
+    return !ref || /^(?:#|[a-z][a-z\d+.-]*:)/i.test(ref) ? undefined : localRef(from, ref, root);
+  };
+  return { file, tags, local, own };
+}
+// What styles a page: its own <style> blocks and style attributes (`inline`), the stylesheets it links with everything they @import (`sheets`), and local stylesheets that are not there (`lost`).
+function pageStyles({ file, tags, local }) {
+  const sheets = new Map(); const lost = new Set();
+  const add = (ref, from) => { const p = local(ref, from); if (p === null) lost.add(ref); else if (p && !sheets.has(p)) { const css = fs.readFileSync(p, 'utf8'); sheets.set(p, css); read(css, p); } };
+  const read = (css, from) => { for (const m of css.replace(/\/\*[\s\S]*?\*\//g, ' ').matchAll(/@import\s*(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^\s"');]+))/gi)) add(m[1] ?? m[2] ?? m[3], from); };
+  const inline = tags.flatMap((t) => [t.name === 'style' ? t.body : '', t.attrs.style || '']).filter(Boolean).join('\n'); read(inline, file);
+  for (const t of tags) if (relIs(t, 'stylesheet') || (relIs(t, 'preload') && /^style$/i.test(t.attrs.as || ''))) add(t.attrs.href, file);
+  return { inline, sheets, lost };
+}
+// App Router pages a server build renders per request: no HTML file exists to check.
+function perRequestRoutes(target) {
+  const read = (n) => { try { return JSON.parse(fs.readFileSync(path.join(nextDist(target) || target, n), 'utf8')); } catch { return null; } };
+  const all = read('app-path-routes-manifest.json'); const made = read('prerender-manifest.json'); if (!all || !made) return [];
+  const built = new Set(Object.entries(made.routes || {}).flatMap(([route, x]) => [route, x.srcRoute]));
+  return Object.entries(all).filter(([k, route]) => /\/page$/.test(k) && !built.has(route)).map(([, route]) => route);
+}
+
+// ---------- The project's own files ----------
+// Pages, styles, scripts, components and server templates.
+const SOURCE_EXT = /\.(?:html?|css|s[ac]ss|less|styl|pcss|[cm]?[jt]s|[jt]sx|vue|svelte|astro|mdx|marko|webc|php|phtml|liquid|twig|njk|hbs|handlebars|mustache|ejs|pug|erb|haml|slim|heex|cshtml|razor|aspx|jsp|ftl|tpl|tmpl|gohtml|jinja2?|j2|edge|latte)$/i;
+const PRUNE_DIRS = new Set(['node_modules', '.venv', '.next', '.nuxt', '.svelte-kit', '.astro', '.vercel', '.turbo', '.cache']);
+
+const git = (cwd, ...args) => require('child_process').spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 64 << 20 });
+
+// Every file of the project that git does not ignore: git lists each repository with its own ignore rules, and files that belong to no repository come from the walk.
+function listSourceFiles(dir, ext) {
+  const skipped = new Map([[dir, false]]); const repos = []; const loose = []; const files = new Set();
+  // never the project's own: dependencies, caches and an AI tool's skills folder, such as .claude/skills
+  const skip = (folder) => {
+    if (!skipped.has(folder)) { const parent = path.dirname(folder); const name = path.basename(folder); skipped.set(folder, skip(parent) || name === '.git' || PRUNE_DIRS.has(name) || (name === 'skills' && path.basename(parent).startsWith('.'))); }
+    return skipped.get(folder);
+  };
+  const take = (f) => { if (!skip(path.dirname(f)) && ext.test(f) && !/\.d\.ts$|\.map$/i.test(f) && isRegularFile(f)) files.add(f); };
+  const top = git(dir, 'rev-parse', '--show-toplevel'); // a project nested inside a larger repo: that repo, limited to the project
+  if (top.status === 0 && path.resolve(top.stdout.trim()) !== dir) repos.push(dir);
+  walkFiles(dir, {
+    match: (n, full) => { loose.push(full); return false; },
+    skipDir: (n, full) => skip(full),
+    onEntry: (e, full, parent) => { if (e.name === '.git' && (!e.isDirectory() || fs.readdirSync(full).length)) repos.push(parent); } // an empty .git folder is no repository
+  });
+  const listed = repos.map((r) => [r, git(r, 'ls-files', '-c', '-o', '--exclude-standard', '-z', '--', '.')]).filter(([, ls]) => ls.status === 0); // a repository git cannot read is walked like any folder
+  for (const [r, ls] of listed) for (const f of ls.stdout.split('\0').filter(Boolean)) take(path.join(r, f));
+  for (const f of loose) if (!listed.some(([r]) => f.startsWith(r + path.sep))) take(f);
+  return [...files].sort();
+}
+
+function auditClaimsLedger(brief, errors, warnings, strictBlock) {
+  const slice = getSectionSlice(brief, '## 6. Risk-to-Proof & Claims Ledger');
+  if (!slice) return;
+  const rows = slice.split(/\r?\n/).filter((l) => l.trim().startsWith('|') && !l.includes('---') && !/\|\s*(?:Buyer Risk|Claim)\b/i.test(l));
+  for (const r of rows) {
+    if (/\bunconfirmed\b/i.test(r)) {
+      const msg = `Claims ledger has unresolved unconfirmed row: ${r.slice(0, 90)}`;
+      if (strictBlock) errors.push(msg); else warnings.push(msg);
+    } else if (/\bpublished_previously\b/i.test(r) && !/owner.to.confirm|confirm.*go-live|excluded_from_build/i.test(r)) {
+      const msg = `Claims ledger has unhandled published_previously row (confirm or mark owner-to-confirm/excluded): ${r.slice(0, 90)}`;
+      if (strictBlock) errors.push(msg); else warnings.push(msg);
+    }
+  }
+}
+
+// What tells search engines to skip a page: a robots rule (noindex or none) for all crawlers or one search engine (Google News alone does not count), in a meta tag or an X-Robots-Tag header. Returns a page's reason, or ''.
+const hidesPage = (rule) => (rule || '').replace(/:\s+/g, ':').split(/[\s,;]+/).some((r) => /^(?:(?!max-|[\w-]+-news:)[\w-]+:)?(?:noindex|none)$/i.test(r));
+function noindexReader(dir, state, warnings) {
+  const rules = []; const unread = new Set();
+  for (const p of headerFiles(dir, state)) {
+    const at = path.relative(dir, p); const text = fs.readFileSync(p, 'utf8').replace(/^\s*(?:#|\/\/).*$/gm, ''); let found = null; // [path rule, its headers]
+    if (path.basename(p) === '_headers') found = text.split(/^(?=\S)/m).map((b) => [b.split('\n')[0].trim(), b]);
+    else if (/netlify\.toml$/.test(p)) found = text.split(/^\s*\[\[headers\]\]/m).slice(1).map((b) => [(b.match(/^\s*for\s*=\s*["']([^"']+)/m) || [])[1], b]);
+    else if (/vercel\.json$/.test(p)) try { const conf = JSON.parse(text); if (/x-robots-tag[^}]*(?:noindex|none)/i.test(JSON.stringify(conf.routes || ''))) unread.add(at); found = (conf.headers || []).map((h) => [h.has || h.missing ? '' : h.source, h.headers.map((x) => `${x.key}: ${x.value}`).join('\n')]); } catch {}
+    if (!found) { if (/x-robots-tag[\s\S]{0,80}?\b(?:noindex|none)\b/i.test(text)) unread.add(at); continue; } // a config written as code
+    for (const [rule, headers] of found) {
+      if (![...headers.matchAll(/x-robots-tag["']?\s*[:=]\s*["']?([^"'\n]*)/gi)].some((m) => hidesPage(m[1])) || /^https?:\/\/[^/]*\.(?:pages|workers)\.dev(?:\/|$)/i.test(rule)) continue; // a preview address may hide
+      try { if (!rule) throw 0; rules.push({ at, re: new RegExp(`^${rule.replace(/^https?:\/\/[^/]+/i, '').replace(/:\w+\*?|(?<![.)\]])\*/g, '.*')}$`) }); } catch { unread.add(at); }
+    }
+  }
+  if (unread.size) warnings.push(`X-Robots-Tag noindex in ${[...unread].join(', ')}: which pages it covers cannot be read here. Check that none of them belongs in search.`);
+  return (f, target) => {
+    if (readHtml(fs.readFileSync(f, 'utf8')).some((t) => t.name === 'meta' && /(?:^robots|bot|^slurp|^yandex)$/i.test(t.attrs.name || '') && hidesPage(t.attrs.content))) return 'meta robots';
+    const route = `/${normRoute(path.relative(target, f))}`; const hit = rules.find((r) => ['', '/', '.html', '/index.html'].some((end) => r.re.test(route.replace(/\/$/, '') + end))); return hit ? `X-Robots-Tag (${hit.at})` : '';
+  };
+}
+// uwg-bans noindex-pages: pages the owner keeps out of search on purpose, e.g. translations until they are complete. `hidden` holds the pages with noindex. Returns the test for one page.
+// Home in the default language can never be declared: it is the root page, where the root redirects to, or what a language Home names as x-default.
+function declaredNoindex(dir, targetDir, pages, hidden, live, errors, warnings) {
+  const decl = parseBans(readFileIfExists(rulesPath(dir)) || '').noindex; if (!decl) return () => false;
+  const routeOf = (f) => normRoute(path.relative(targetDir, f)); const toRoute = (u) => { try { return normRoute(new URL(u, 'http://x').pathname); } catch { return null; } };
+  const homes = new Set(live.includes('/') ? [''] : []);
+  for (const f of pages) {
+    const html = fs.readFileSync(f, 'utf8'); const tags = readHtml(html); const route = routeOf(f); const lang = ((openTags(tags, 'html')[0] || { attrs: {} }).attrs.lang || '').toLowerCase();
+    if (route === '') {
+      const main = openTags(tags, 'main').length; if (main) homes.add(''); // a root page with content is Home; without, it only sends visitors on: by Next.js, by meta refresh or by script
+      const refresh = tags.find((t) => t.name === 'meta' && /^refresh$/i.test(t.attrs['http-equiv'] || '')); const script = !main && tags.map((t) => t.body.match(/\blocation(?:\.href)?\s*=\s*["'`]([^"'`]+)|\blocation\.(?:replace|assign)\(\s*["'`]([^"'`]+)/)).find(Boolean);
+      const to = (html.match(/NEXT_REDIRECT;[^;]*;([^;]+);/) || (refresh && (refresh.attrs.content || '').match(/url\s*=\s*["']?([^"'\s]+)/i)) || (script && [0, script[1] || script[2]]) || [])[1]; if (to) homes.add(toRoute(to));
+    }
+    const tag = (route === '' || (lang && (lang === route || lang.startsWith(`${route}-`)))) && tags.find((t) => t.name === 'link' && /^x-default$/i.test(t.attrs.hreflang || ''));
+    if (tag && tag.attrs.href) homes.add(toRoute(tag.attrs.href));
+  }
+  const rows = decl.pages.map((p) => ({ p, deep: /\/\*\*$/.test(p), base: normRoute(p.replace(/\/\*\*$/, '')) })); const covers = (x, route) => route === x.base || (x.deep && route.startsWith(`${x.base}/`));
+  const wide = rows.find((x) => /[*?{}[\]]/.test(x.base) || (x.deep && !x.base)); const home = rows.find((x) => x.base === '' || [...homes].some((h) => covers(x, h)));
+  const problem = wide ? `"${wide.p}" must be a literal path, or a literal folder with /** after it (/ko/**)`
+    : home ? `"${home.p}" covers Home in the default language, which must stay in search`
+    : !homes.size ? 'no page shows which Home is the default language; add an x-default hreflang to each language\'s Home'
+    : decl.reason.replace(/<[^>]*>/g, '').trim().length < 10 ? 'it needs the reason beside it: "noindex-pages: /ko/**   # translations stay hidden until they are complete"' : '';
+  if (problem) { errors.push(`noindex-pages in uwg-bans is refused, so noindex counts as a leak: ${problem} (reference/templates.md, uwg-bans).`); return () => false; }
+  const listed = hidden.filter((f) => rows.some((x) => covers(x, routeOf(f)))); const idle = rows.filter((x) => !hidden.some((f) => covers(x, routeOf(f))));
+  if (listed.length) warnings.push(`noindex-pages: ${listed.length} page(s) are kept out of search on purpose: ${listed.map((f) => `/${path.relative(targetDir, f).split(path.sep).join('/').replace(/(?:(^|\/)index)?\.html$/i, '')}`).join(', ')}. Reason: ${decl.reason}`);
+  for (const x of idle) warnings.push(`noindex-pages: ${x.p} matches no noindex page now; remove it from uwg-bans.`);
+  return (f) => listed.includes(f);
+}
+function auditBuiltSite(dir, state, brief, errors, warnings) {
+  const targetDir = buildRoot(dir, state);
+  const htmlFiles = findFiles(targetDir, /\.html$/i, 6).filter((f) => !/specimen/i.test(path.basename(f)));
+  const assets = (re) => siteRoots(targetDir).flatMap(([, r]) => findFiles(r, re, 6));
+  const cssFiles = assets(/\.css$/i);
+  const jsFiles = assets(/\.js$/i);
+  const framework = frameworkPages(targetDir, htmlFiles);
+  if (framework.size) warnings.push(`${framework.size} page(s) are not checked, because Next.js wrote them: ${[...framework].map(([f, kind]) => `${path.relative(targetDir, f)} (${kind})`).join(', ')}.`);
+  const live = perRequestRoutes(targetDir); const base = siteBase(targetDir);
+  if (base) warnings.push(`Links start with ${base}, and the build has no such folder: the site must be served at ${base}.`);
+  if (live.length) warnings.push(`${live.length} page(s) are rendered per request, so the build holds no HTML to check: ${live.slice(0, 8).join(', ')}. Render them at build time, or check the live pages in check:.`);
+
+  if (htmlFiles.length === framework.size) {
+    errors.push(`No built .html files found under ${targetDir}${framework.size ? " besides the framework's own pages" : ''} (build first, then uwg set-target to the output: out or dist for a static build, .next/server/app for a Next.js server build).`);
+    return;
+  }
+
+  const noindexOf = noindexReader(dir, state, warnings); const hidden = new Map(htmlFiles.filter((f) => !framework.has(f)).map((f) => [f, noindexOf(f, targetDir)]).filter(([, why]) => why));
+  const hiddenOnPurpose = declaredNoindex(dir, targetDir, htmlFiles, [...hidden.keys()], live, errors, warnings);
+
+  let hasReducedMotion = false;
+  for (const cf of cssFiles) {
+    if (/prefers-reduced-motion/i.test(fs.readFileSync(cf, 'utf8'))) hasReducedMotion = true;
+  }
+
+  for (const jf of jsFiles) {
+    const js = fs.readFileSync(jf, 'utf8');
+    if (/(?:location(?:\.href)?\s*=\s*|window\.open\s*\([^)]*)['"`]mailto:/i.test(js)) {
+      errors.push(`Completion Theater violation: JS mailto: redirect detected in ${path.relative(dir, jf)}`);
+    }
+    if (/(?:gtag|dataLayer\.push)\s*\([^)]*(?:due_?date|phone_?num|dob|ssn|family_?note)/i.test(js)) {
+      errors.push(`Privacy violation: sensitive PII key inside analytics call in ${path.relative(dir, jf)}`);
+    }
+  }
+
+  const isLd = (t) => t.name === 'script' && /^application\/ld\+json$/i.test(t.attrs.type || '');
+  const bcp47Re = /^(?:x-default|[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-[A-Z]{2})?)$/;
+
+  for (const f of htmlFiles) {
+    const rel = path.relative(dir, f);
+    const html = fs.readFileSync(f, 'utf8'); const tags = readHtml(html);
+    if (/prefers-reduced-motion/i.test(html)) hasReducedMotion = true;
+
+    // Fake mailto forms (HTML action or inline JS redirect)
+    if (tags.some((t) => /^mailto:/i.test(t.attrs.action || t.attrs.formaction || ''))) {
+      errors.push(`Completion Theater violation: fake mailto: form in ${rel}`);
+    }
+    if (/(?:location(?:\.href)?\s*=\s*|window\.open\s*\([^)]*)['"`]mailto:/i.test(html)) {
+      errors.push(`Completion Theater violation: inline JS mailto: redirect in ${rel}`);
+    }
+    if (/(?:gtag|dataLayer\.push)\s*\([^)]*(?:due_?date|phone_?num|dob|ssn|family_?note)/i.test(html)) {
+      errors.push(`Privacy violation: sensitive PII key inside inline analytics call in ${rel}`);
+    }
+
+    if (!framework.has(f)) {
+      // SSR visible text floor & semantic landmarks
+      const searchable = !isErrorPage(targetDir, f); const visible = visibleText(tags);
+      if (searchable && visible.length < 300) {
+        errors.push(`SSR/Crawlability fail in ${rel}: only ${visible.length} visible chars without JS (need ≥300).`);
+      }
+      if (!openTags(tags, 'html').some((t) => /^[a-z]{2}/i.test(t.attrs.lang || ''))) errors.push(`Missing <html lang="..."> in ${rel}`);
+      if (!openTags(tags, 'main').length) errors.push(`Missing <main> landmark in ${rel}`);
+      const h1Count = openTags(tags, 'h1').length;
+      if (h1Count !== 1) errors.push(`Expected exactly 1 <h1> in ${rel}, found ${h1Count}`);
+
+      // Crawlability, canonical, hreflang
+      if (searchable && !/search\.html$/i.test(rel) && hidden.has(f) && !hiddenOnPurpose(f)) {
+        errors.push(`Staging leak: ${hidden.get(f)} noindex found in production HTML ${rel}`);
+      }
+      if (searchable && !tags.some((t) => relIs(t, 'canonical') && /^https?:\/\//i.test(t.attrs.href))) {
+        errors.push(`Missing absolute <link rel="canonical"> in ${rel}`);
+      }
+      for (const { attrs } of tags) if (attrs.hreflang && !bcp47Re.test(attrs.hreflang)) errors.push(`Invalid BCP 47 hreflang="${attrs.hreflang}" in ${rel}`);
+      if (searchable && !tags.some(isLd)) errors.push(`Missing static <script type="application/ld+json"> in ${rel}`);
+    }
+
+    // JSON-LD @graph validation
+    let ldCount = 0;
+    let hasGraph = false;
+    for (const t of tags.filter(isLd)) {
+      ldCount++;
+      const raw = t.body.trim();
+      if (/example\.com/i.test(raw)) errors.push(`Placeholder example.com found in JSON-LD of ${rel}`);
+      try {
+        const parsed = JSON.parse(raw);
+        const nodes = Array.isArray(parsed['@graph']) ? parsed['@graph'] : [parsed];
+        if (Array.isArray(parsed['@graph']) && parsed['@graph'].filter((n) => n && n['@id']).length >= 2) hasGraph = true;
+        for (const node of nodes) {
+          const t = node && node['@type'];
+          if (t === 'HowTo' || (Array.isArray(t) && t.includes('HowTo'))) {
+            errors.push(`Deprecated HowTo schema found in ${rel}`);
+          }
+        }
+      } catch (err) {
+        errors.push(`Invalid JSON-LD syntax in ${rel}: ${err.message}`);
+      }
+    }
+    if (ldCount && !hasGraph) warnings.push(`JSON-LD in ${rel} should use a connected @graph with ≥2 @id-linked entities.`);
+
+    // Image alt check
+    if (openTags(tags, 'img').some((t) => !('alt' in t.attrs))) errors.push(`Accessibility fail: <img> missing alt attribute in ${rel}`);
+
+    // PII in share URLs or inline analytics
+    if (/[?&](?:due_?date|phone|dob|ssn|family_?note)=/i.test(html)) {
+      errors.push(`Privacy fail: sensitive PII parameter in URL inside ${rel}`);
+    }
+  }
+
+  if (!hasReducedMotion) errors.push('Missing prefers-reduced-motion media query across built CSS/HTML.');
+
+  // robots.txt check
+  const robotsPath = siteFile(targetDir, '/robots.txt') || siteFile(targetDir, '/robots.txt.body'); // Next.js stores the output of app/robots.ts as robots.txt.body
+  if (!robotsPath) {
+    errors.push(`Missing robots.txt in ${path.relative(dir, targetDir) || '.'}`);
+  } else {
+    const robots = fs.readFileSync(robotsPath, 'utf8');
+    if (/User-agent:\s*\*\s*\r?\n\s*Disallow:\s*\/\s*$/im.test(robots)) {
+      errors.push('Staging leak: robots.txt contains bare "User-agent: * / Disallow: /".');
+    }
+  }
+
+  if (brief) auditClaimsLedger(brief, errors, warnings, true);
+}
+
+// ---------- Project rules travel with the work (PROJECT-RULES.md + `uwg brief` + `uwg lint`) ----------
+function rulesPath(dir) { return path.join(docsDir(dir), 'PROJECT-RULES.md'); }
+
+function parseBans(rulesMd) {
+  const m = (rulesMd || '').match(/```uwg-bans\s*\n([\s\S]*?)```/);
+  const out = { fonts: [], phrases: [], homeWordsMax: null, callFirst: false, fullBleed: false, forbiddenDomains: [], studio: false, check: null, schemaVertical: [], jsBudget: null, noindex: null, found: !!m };
+  if (!m) return out;
+  for (const line of m[1].split('\n')) {
+    const kv = line.match(/^\s*([a-z-]+)\s*:\s*(.*)$/i);
+    if (!kv) continue;
+    const k = kv[1].toLowerCase(); const v = kv[2].trim();
+    // these keys allow a trailing " # comment" (the template documents them inline)
+    const val = v.replace(/\s+#\s.*$/, '').trim();
+    if (/^<.*>$/.test(val)) continue; // an unfilled template placeholder is unset, for every key
+    const note = (v.match(/\s#\s*(.*)$/) || [])[1] || ''; // what a key needs written beside its value
+    const list = () => v.split(/\s*[,|]\s*/).map((x) => x.trim()).filter(Boolean);
+    if (k === 'fonts') out.fonts = list();
+    else if (k === 'phrases') out.phrases = list();
+    else if (k === 'home-words-max') out.homeWordsMax = parseInt(v, 10) || null;
+    else if (k === 'call-first') out.callFirst = /^(yes|true|1)$/i.test(v);
+    else if (k === 'full-bleed-media') out.fullBleed = /^(yes|true|1)$/i.test(v);
+    else if (k === 'forbidden-domains') out.forbiddenDomains = list().map((x) => x.toLowerCase());
+    else if (k === 'studio') out.studio = /^(yes|true|1)$/i.test(v);
+    else if (k === 'check') out.check = val || null;
+    else if (k === 'noindex-pages') out.noindex = { pages: val.split(/\s*,\s*/).filter(Boolean), reason: note };
+    else if (k === 'js-budget') { const kb = Number(val); // the measurement is the largest size in the note that is not the budget itself; 142,2 and 1,142 are read as people write them
+      const sizes = [...note.matchAll(/(\d+(?:,\d{3})*(?:\.\d+|,\d{1,2})?)\s*KB/gi)].map((m) => parseFloat(m[1].replace(/,(?=\d{3})/g, '').replace(',', '.'))); const others = sizes.filter((n) => n !== kb);
+      out.jsBudget = { kb, note, measured: Math.max(...(others.length ? others : sizes)) }; }
+    else if (k === 'schema-vertical') out.schemaVertical = val.toLowerCase().split(/\s*,\s*/).filter(Boolean);
+  }
+  return out;
+}
+
+// Extract the pattern sections named in a slice string like "patterns/01-x.md (§1 Grid, §3.1 Hero, §5)".
+// patterns/04 §2.3 holds one `#### Local|Ecommerce|SaaS:` module per schema vertical; a packet loads only those uwg-bans names.
+const VERTICAL_HEADING = /^####\s+(Local|Ecommerce|SaaS):/;
+function extractSlice(sliceSpec, archetype, verticals = []) {
+  const fileMatch = sliceSpec.match(/patterns\/[\w.-]+\.md/);
+  if (!fileMatch) return '';
+  const md = readFileIfExists(path.join(SKILL_DIR, fileMatch[0]));
+  if (!md) return '';
+  const ids = new Set();
+  for (const r of sliceSpec.matchAll(/§(\d+)\s*[–-]\s*§?(\d+)/g)) for (let i = +r[1]; i <= +r[2]; i++) ids.add(String(i));
+  for (const r of sliceSpec.matchAll(/§(\d+[A-Z]?(?:\.\d+)?)/g)) ids.add(r[1]);
+  if (/Archetype/i.test(sliceSpec) && archetype) for (const a of String(archetype).split('+')) ids.add(a.trim());
+  const pick = new Set(verticals.map((v) => v.toLowerCase()));
+  const lines = md.split('\n'); const out = []; let take = false; let takeLevel = 0; let skipVertical = false; let loaded = false;
+  for (const line of lines) {
+    const h = line.match(/^(#{2,4})\s+(?:Archetype\s+)?(\d+[A-Z]?(?:\.\d+)?)[.:\s]/);
+    if (h) {
+      const level = h[1].length; const id = h[2];
+      if (take && level <= takeLevel) take = false;
+      if (!take && (ids.has(id) || ids.has(id.split('.')[0]) && level === 2)) { take = true; takeLevel = level; }
+      skipVertical = false;
+    }
+    const v = take && line.match(VERTICAL_HEADING);
+    if (v) { skipVertical = !pick.has(v[1].toLowerCase()); if (!skipVertical) loaded = true; }
+    else if (!h && /^#{2,4}\s/.test(line)) skipVertical = false;
+    else if (skipVertical && /^---\s*$/.test(line)) { skipVertical = false; if (out[out.length - 1] !== '') out.push(''); } // the section rule after the last module is not part of it
+    if (take && !skipVertical) out.push(line);
+  }
+  // on the slice's own comment line, so it costs no packet line (context law)
+  const note = /patterns\/04/.test(sliceSpec) && /§2\.3/.test(sliceSpec) && !loaded ? `; schema-vertical is ${pick.size ? `"${[...pick].join(', ')}", which names no vertical` : 'not set'} in uwg-bans, so no vertical @graph module is loaded (G12)` : '';
+  return `\n<!-- ${sliceSpec}${note} -->\n` + out.join('\n');
+}
+
+function visibleWordsStatic(html) {
+  // Fallback when no headless browser is available: count text.
+  const voids = new Set(['br', 'img', 'input', 'meta', 'link', 'hr', 'source', 'wbr', 'area', 'col', 'embed', 'track', 'base']);
+  const stack = [{ tag: 'root', off: false }];
+  let words = 0;
+  for (const t of readHtml(html)) {
+    const cur = stack[stack.length - 1];
+    if (!t.name) {
+      if (cur.off) continue;
+      const s = t.text.replace(/&[a-z#0-9]+;/gi, ' ');
+      const cjk = (s.match(/[぀-ヿ㐀-鿿]/g) || []).length;
+      words += s.replace(/[぀-ヿ㐀-鿿]/g, ' ').split(/\s+/).filter(Boolean).length + Math.round(cjk / 2);
+    } else if (t.close) { for (let i = stack.length - 1; i > 0; i--) if (stack[i].tag === t.name) { stack.length = i; break; } }
+    else if (!voids.has(t.name)) stack.push({ tag: t.name, off: cur.off || /^(?:noscript|template|svg)$/.test(t.name) });
+  }
+  return words;
+}
+
+function isHomeFile(f) { return /^(index|home)[\w-]*\.html$/i.test(path.basename(f)); }
+
+// Static http server for the layout audit (language toggles read ?lang= only over http). One per folder. It holds a pipe to this process and stops when the pipe closes, so it never outlives a lint, however that ends.
+const _auditServers = new Map();
+function auditServer(root, dir) {
+  if (_auditServers.has(root)) return _auditServers.get(root);
+  const code = `process.stdin.resume().on('close',()=>process.exit());const h=require('http'),fs=require('fs'),p=require('path');const [R,D]=JSON.parse(process.argv[1]);const T={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json','.mp4':'video/mp4','.webm':'video/webm'};h.createServer((q,s)=>{const f=(${siteLookup})(fs,p,R,q.url);if(!f||!(${mayServe})(fs,p,D,f))return s.writeHead(404).end();fs.readFile(f,(e,d)=>{if(e)return s.writeHead(404).end();const m=/^bytes=(\\d+)-(\\d*)$/.exec(q.headers.range||''),a=m?+m[1]:0,b=m&&m[2]?Math.min(+m[2],d.length-1):d.length-1;s.writeHead(m?206:200,{'content-type':T[p.extname(f).toLowerCase()]||'application/octet-stream','accept-ranges':'bytes',...(m&&{'content-range':'bytes '+a+'-'+b+'/'+d.length})});s.end(d.subarray(a,b+1));});}).listen(0,'127.0.0.1',function(){fs.writeSync(1,String(this.address().port));});`;
+  let base = null;
+  try {
+    // the system picks a free port (a fixed one can belong to another program, whose pages would then be audited); the child writes it to a file, as this process is synchronous
+    const note = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'uwg-port-')), 'port'); const fd = fs.openSync(note, 'w');
+    const child = require('child_process').spawn(process.execPath, ['-e', code, JSON.stringify([servedRoots(root), servedFolders(dir, root)])], { stdio: ['pipe', fd, 'ignore'] }); fs.closeSync(fd);
+    child.unref(); child.stdin.unref();
+    for (let i = 0; i < 100 && !base; i++) { const port = fs.readFileSync(note, 'utf8'); if (port) base = `http://127.0.0.1:${port}`; else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); }
+    fs.rmSync(path.dirname(note), { recursive: true, force: true });
+  } catch {}
+  _auditServers.set(root, base); return base;
+}
+// A built page opens over http from its build root, so root-absolute styles, scripts and images load as they do live.
+const builtUrl = (root, f, dir = root) => { const base = auditServer(root, dir); return base ? `${base}/${path.relative(root, f).split(path.sep).map(encodeURIComponent).join('/')}` : f; };
+
+// Runs one of scripts/studio's browser scripts; it stops with its browser when this process ends.
+const studioScript = (script, args, timeout, env = {}) => require('child_process').spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', timeout, env: { ...process.env, ...env, UWG_PARENT_PID: String(process.pid) } });
+
+function lintFiles(dir, files, opts = {}) {
+  const errors = []; const warnings = [];
+  const rulesMd = readFileIfExists(rulesPath(dir)) || '';
+  const bans = parseBans(rulesMd);
+  const proj = ((rulesMd.match(/^#\s*Project Rules:\s*(.+)$/m) || [])[1] || path.basename(dir)).trim();
+  if (!bans.found) warnings.push('PROJECT-RULES.md has no ```uwg-bans``` block: font, phrase and Home word-budget checks were skipped.');
+  const measure = path.join(SKILL_DIR, 'scripts', 'studio', 'measure.mjs'); const lost = new Map();
+  for (const f of files) {
+    const rel = path.relative(dir, f) || f; const html = readFileIfExists(f); if (!html) { errors.push(`${rel}: no such file, or it is empty.`); continue; }
+    if (!opts.static && !opts.kit) console.error(`lint ${files.indexOf(f) + 1}/${files.length} ${rel}`); // a browser audits each page, which takes seconds
+    // CSS (inline + linked local stylesheets) for font checks; a kit board's text may name a rejected face, so kits check CSS only
+    const page = openPage(f, opts.root); const { tags } = page; const styles = pageStyles(page); for (const ref of styles.lost) if (!lost.has(ref)) lost.set(ref, rel);
+    let css = [opts.kit ? styles.inline : html, ...styles.sheets.values()].join('\n');
+    css = css.replace(/\blocal\([^)]*\)/gi, ''); // a fallback face sized from an installed font (src: local("Arial")) does not use that font's name
+    for (const font of bans.fonts) {
+      const re = new RegExp('(^|[^A-Za-z0-9])' + font.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s+_-]*') + '(?![A-Za-z0-9])', 'i');
+      if (re.test(css)) errors.push(`${rel}: font "${font}" is banned for THIS project (${proj}: PROJECT-RULES §5, set from its type profile and the user's decisions; not a global skill ban).`);
+    }
+    const text = visibleText(tags);
+    for (const ph of bans.phrases) {
+      if (!ph) continue;
+      const esc = ph.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = /^[\x00-\x7F]+$/.test(ph) ? new RegExp(`\\b${esc}\\b`, 'i') : new RegExp(esc, 'i');
+      if (re.test(text)) errors.push(`${rel}: phrase "${ph}" is a never-claim for THIS project (${proj}: PROJECT-RULES §3/§5).`);
+    }
+    if (tags.some((t) => t.name === 'a' && t.attrs.href === '#')) errors.push(`${rel}: link with href="#" (dead action).`);
+    for (const url of tags.flatMap((t) => Object.keys(t.attrs).filter((k) => /(?:href|src)$/.test(k)).map((k) => t.attrs[k])).filter((v) => /^(?:https?:)?\/\//i.test(v))) {
+      // the whole URL, not just its host: archive, proxy and redirect wrappers (web.archive.org/web/…/http://old-site) still send the visitor there
+      const u = url.toLowerCase();
+      const hit = bans.forbiddenDomains.find((d) => new RegExp(`(^|[/.@=])${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([:/?#&]|$)`).test(u.replace(/^(?:https?:)?\/\//, '/')));
+      if (hit) errors.push(`${rel}: links to forbidden domain ${hit} (${url.slice(0, 90)}), directly or through an archive/redirect wrapper. Host the content on the site instead (PROJECT-RULES §5 uwg-bans).`);
+    }
+    const audit = path.join(SKILL_DIR, 'scripts', 'studio', 'layout-audit.mjs');
+    if (!opts.static && !opts.kit && (bans.fullBleed || bans.callFirst) && fs.existsSync(audit)) {
+      // every language view the page offers (?lang=xx toggles need http, so serve the folder for the audit)
+      const langs = [...new Set([...html.matchAll(/[?&]lang=([a-z]{2}(?:-[A-Za-z]{2})?)\b/g)].map((m) => m[1]))];
+      const targets = [{ url: opts.root ? builtUrl(opts.root, f, dir) : f, view: '' }];
+      const served = langs.length ? builtUrl(opts.root || path.dirname(f), f, dir) : f; if (served !== f) for (const l of langs) targets.push({ url: `${served}?lang=${l}`, view: ` [lang=${l}]` });
+      for (const { url, view } of targets) for (const width of [1440, 390]) {
+        let a = null;
+        try { const r = studioScript(audit, [url, '--width', String(width)], 100000); a = JSON.parse((r.stdout || '').trim().split('\n').pop()); } catch {}
+        if (!a || a.error) { warnings.push(`${rel}${view}: layout audit at ${width}px could not run (${a ? a.error : 'no output'}).`); continue; }
+        if ((a.lineStartPunct || []).length) errors.push(`${rel}${view}: ${a.lineStartPunct.length} line(s) start with punctuation at ${width}px: ${a.lineStartPunct.slice(0, 6).map((b) => `"${b.text}" (#${b.where})`).join(', ')}. Join the mark to the word before it (U+2060 word joiner before an in-word middot, or a nowrap span).`);
+        if ((a.brokenWords || []).length) errors.push(`${rel}${view}: ${a.brokenWords.length} word(s) split across lines at ${width}px: ${a.brokenWords.slice(0, 6).map((b) => `"${b.word}" (#${b.where})`).join(', ')}. Korean/CJK needs word-break: keep-all (never reset to normal for another language); a Latin word splitting means its column is too narrow.`);
+        if (width < 800) { const small = (a.smallTargets || []); const call = small.filter((t) => /^(tel|mailto):/.test(t.href)); const other = small.filter((t) => !/^(tel|mailto):/.test(t.href));
+          if (call.length) errors.push(`${rel}${view}: ${call.length} phone/email link(s) under 44px tall on phones: ${call.slice(0, 4).map((t) => `"${t.text}" ${t.h}px`).join(', ')}.`);
+          if (other.length) warnings.push(`${rel}${view}: ${other.length} control(s) under 44px tall on phones: ${other.slice(0, 4).map((t) => `"${t.text}" ${t.h}px`).join(', ')}.`); }
+        if (a.overflowX) errors.push(`${rel}${view}: horizontal overflow at ${width}px.`);
+        if (bans.fullBleed) for (const im of a.images || []) if (!im.inset && im.widthShare < 0.98) errors.push(`${rel}: photo ${im.src} fills ${Math.round(im.widthShare * 100)}% of the ${width}px viewport; this project requires edge-to-edge photos (full-bleed-media: yes). Mark a deliberate exception with data-uwg-inset="<reason>".`);
+        for (const d of a.closedDetails || []) if (d.navTarget || d.hasTable) errors.push(`${rel}: "${d.summary}" is collapsed on load but ${d.navTarget ? 'a navigation link points into it' : 'it holds a table'}. Decision content must be visible without a click.`);
+        if (bans.callFirst && width < 800) { const miss = (a.callPath || []).filter((c) => !c.visibleTel).map((c) => Math.round(c.at * 100) + '%'); if (miss.length) errors.push(`${rel}: call-first, but no visible tel: link (40px+) in the phone viewport at ${miss.join(', ')} of the page.`); }
+      }
+    }
+    if (bans.callFirst && !opts.kit && !tags.some((t) => /^tel:/i.test(t.attrs.href || ''))) errors.push(`${rel}: call-first project but no tel: link.`);
+    const ph = findPlaceholderTokens(text); if (ph.length) warnings.push(`${rel}: placeholder-like tokens ${ph.slice(0, 3).join(', ')}`);
+    if (bans.homeWordsMax && !opts.kit && isHomeFile(f)) {
+      let words = null; let how = 'rendered';
+      if (!opts.static && fs.existsSync(measure)) {
+        try {
+          const r = studioScript(measure, [opts.root ? builtUrl(opts.root, f, dir) : f], 90000);
+          const j = JSON.parse((r.stdout || '').trim().split('\n').pop()); if (typeof j.words === 'number') words = j.words;
+        } catch {}
+      }
+      if (words === null) { words = visibleWordsStatic(html); how = 'static'; }
+      if (words > bans.homeWordsMax) errors.push(`${rel}: Home carries ${words} visible words (${how}); the budget is ${bans.homeWordsMax} (PROJECT-RULES §7). Move detail to subpages.`);
+      else warnings.push(`${rel}: Home ${words} visible words (${how}), budget ${bans.homeWordsMax}.`);
+    }
+  }
+  if (lost.size) warnings.push(`${lost.size} local stylesheet(s) were not found, so their fonts are not checked: ${[...lost].slice(0, 6).map(([ref, page]) => `${ref} (${page})`).join(', ')}.`);
+  const sdRaw = readFileIfExists(path.join(docsDir(dir), 'SOURCE-DATA.json'));
+  if (sdRaw && files.length && !opts.kit) {
+    let sd = null; try { sd = JSON.parse(sdRaw); } catch { errors.push('SOURCE-DATA.json is not valid JSON.'); }
+    const norm = (x) => x.normalize('NFC').toLowerCase().replace(/&amp;/g, '&').replace(/&[a-z#0-9]+;|[\u2018\u2019']/gi, ' ').replace(/[\u2010-\u2015\u2212~]/g, '-').replace(/\s+/g, '');
+    const pageText = (f) => norm(visibleText(readHtml(readFileIfExists(f) || '')));
+    const site = files.map(pageText).join(' ');
+    const count = (hay, needle) => { let n = 0, i = 0; while ((i = hay.indexOf(needle, i)) !== -1) { n++; i += needle.length; } return n; };
+    for (const list of (sd && sd.lists) || []) {
+      // "page": the IA's home for this record (e.g. "about.html"). With --site the list must be on that page, so records can't be crammed onto Home.
+      let hay = site; let where = `across the ${files.length} page(s)`;
+      if (list.page && opts.site) {
+        const root = commonDir(files); const want = normRoute(list.page);
+        const pf = files.find((f) => normRoute(path.relative(root, f)) === want);
+        if (!pf) { errors.push(`source list "${list.name}" belongs on ${list.page} (SOURCE-DATA.json "page"), but that page is not in the set. Build every page the IA routes records to.`); continue; }
+        hay = pageText(pf); where = `on ${path.basename(pf)}`;
+      }
+      const need = new Map(); for (const it of list.items || []) { const k = norm(it); if (k) need.set(k, { label: it, n: (need.get(k)?.n || 0) + 1 }); }
+      const missing = [];
+      for (const [k, v] of need) { const have = count(hay, k); const want = list.match === 'count' ? v.n : 1; if (have < want) missing.push(list.match === 'count' ? `${v.label} (${have}/${want})` : v.label); }
+      if (!missing.length) continue;
+      const msg = `source list "${list.name}": ${missing.length} of ${need.size} items missing or under-counted ${where}: ${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ', …' : ''}. Show source records in full (SOURCE-DATA.json); condense by layout, never by deleting items.`;
+      (opts.site ? errors : warnings).push(msg + (opts.site ? '' : ' (warning only; run with --site and every page of the site to enforce)'));
+    }
+  }
+  return { errors, warnings };
+}
+
+function designHtmlFiles(dir) {
+  const d = docsDir(dir); const out = [];
+  const p = path.join(d, 'comps'); if (fs.existsSync(p)) out.push(...findFiles(p, /\.html$/i, 3));
+  return out.filter((f) => !/[\\/](review|council)[\\/]/.test(f));
+}
+
+// Routes: "about.html", "/about", "about/", "About.html" and "about/index.html" are one route; "index.html" and "/" are Home ("").
+function normRoute(x) {
+  return String(x).toLowerCase().replace(/\\/g, '/').replace(/^\.?\/+/, '').replace(/\/+$/, '').replace(/\.html?$/, '').replace(/(^|\/)index$/, '').replace(/\/+$/, '');
+}
+function commonDir(files) {
+  if (!files.length) return '.';
+  let parts = path.dirname(files[0]).split(path.sep);
+  for (const f of files.slice(1)) { const q = path.dirname(f).split(path.sep); let i = 0; while (i < parts.length && parts[i] === q[i]) i++; parts = parts.slice(0, i); }
+  return parts.join(path.sep) || path.sep;
+}
+const isRegularFile = (abs) => { try { return fs.statSync(abs).isFile(); } catch { return false; } };
+// A page's local reference (src or href) as an existing file, or null. A leading "/" is the site root when one is given.
+function localRef(page, ref, root) {
+  if (root && ref.startsWith('/')) return siteFile(root, ref);
+  let clean; try { clean = decodeURIComponent(ref.split(/[?#]/)[0]); } catch { return null; }
+  const p = path.resolve(path.dirname(page), clean);
+  return isRegularFile(p) ? p : null;
+}
+// The screenshots `uwg capture` takes of a page: <page>.desktop.png and <page>.phone.png next to it. The gates ask that both are there, real and of the right size; taking fresh ones before showing a design is the agent's job (SKILL.md guardrail 0d).
+const VIEWS = ['desktop', 'phone'];
+const shotOf = (base, view) => `${base.replace(/\.html$/i, '')}.${view}.png`;
+const DESKTOP_SIZE = { ok: (w, h) => w >= 1440 && h >= 820 * (w / 1440), want: '≥1440px wide and at least one 1440×820 fold tall' };
+const KIT_SIZE = { ok: (w) => w >= 2880, want: '2880px wide (1440 CSS px at 2x)' };
+const PHONE_SIZE = { ok: (w, h) => [1, 2, 3].some((k) => w % k === 0 && w / k >= 360 && w / k <= 430 && h >= 720 * k), want: '360–430 CSS px wide at 1x, 2x or 3x (390 is the default) and at least one 720px fold tall' };
+function screenshotProblems(dir, page, desktop = DESKTOP_SIZE) {
+  const missing = VIEWS.filter((v) => !fs.existsSync(shotOf(page, v)));
+  return [...(missing.length ? [`no ${missing.join(' or ')} screenshot (run \`uwg capture <dir> ${posixRel(dir, page)}\`)`] : []), ...VIEWS.filter((v) => !missing.includes(v)).flatMap((view) => {
+    const shot = shotOf(page, view); const name = path.basename(shot); const size = view === 'phone' ? PHONE_SIZE : desktop;
+    const raster = isRealRasterImage(shot, 15000); if (!raster.ok) return `${name} is not a real screenshot (${raster.reason})`;
+    const px = imageSize(shot); if (!px) return `could not read the pixel size of ${name}`;
+    return size.ok(px.width, px.height) ? [] : `${name} is ${px.width}×${px.height}px; the ${view} screenshot must be ${size.want}`;
+  })];
+}
+// The page the owner sees before choosing or approving: every design named in one `uwg capture`, its two screenshots side by side. Plain HTML, so any browser opens it from disk. Every path stays inside uwg-docs, as a review tool may serve only the page's own folder; a built page lies outside it, so it is named, not linked.
+function writeReview(dir, step, designs) {
+  const at = path.join(docsDir(dir), `review-${step.slug}.html`); const text = (s) => s.replace(/&(?!#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const link = (p) => posixRel(path.dirname(at), p).split('/').map(encodeURIComponent).join('/');
+  const open = (p, label) => `<a href="${link(p)}" target="_blank">${label}</a>`; const kits = step.slug === 'brand-kits'; const website = step.slug === 'page-comps';
+  const section = ({ page, base }) => {
+    const tags = readHtml(fs.readFileSync(page, 'utf8')); const from = tags.findIndex((t) => t.name === 'title') + 1; const meta = (n) => (tags.find((t) => t.name === 'meta' && (t.attrs.name || '').toLowerCase() === n) || { attrs: {} }).attrs.content;
+    const name = text((from && visibleText(tags.slice(from, tags.findIndex((t) => t.name === 'title' && t.close)))) || path.basename(page, '.html')); const idea = meta('uwg-idea') || meta('description');
+    if (!idea) console.error(`WARN:  ${posixRel(dir, page)} has no line on its idea for the review page; add <meta name="uwg-idea" content="…"> to its head.`);
+    const at = website ? '' : kits ? open(page, 'Open the brand kit') : isUnder(page, docsDir(dir)) ? open(page, 'Open the live page') : `Built page: ${text(posixRel(dir, page))}`;
+    return `<section>\n${kits ? `<h2>This is your brand kit</h2>\n<p class="what">The logo, colors, type, buttons and motion your website will be made from.</p>\n` : ''}<h3>${name}</h3>\n<p>${text(idea || '')} ${at}</p>\n<div>${VIEWS.map((v) => `<figure class="${v}" tabindex="0" aria-label="${name}, ${v}"><img src="${link(shotOf(base, v))}" alt="${name}, ${v} screenshot"></figure>`).join('')}</div>\n</section>`;
+  };
+  // a website is one folder of pages, Home first; several folders are several designs
+  const sites = website ? [...Map.groupBy(designs, (d) => path.dirname(d.page))].map(([folder, list]) => { const home = (d) => path.basename(d.page) !== 'index.html'; const pages = list.sort((a, b) => home(a) - home(b)); const index = path.join(folder, 'index.html'); return { folder, pages, start: fs.existsSync(index) ? index : pages[0].page }; }) : [];
+  const body = website ? sites.map(({ folder, pages, start }) => `<h2>This is your website, made with your brand kit</h2>\n<p class="what">${sites.length > 1 ? `Design: ${text(path.basename(folder))}. ` : ''}${open(start, 'Open the website')} and use it like a visitor would. It is a sample: nothing you do there is sent, charged or saved.</p>\n${pages.map(section).join('\n')}`) : designs.map(section);
+  const asks = kits ? ['Which one do you like?', 'What don\'t you like?', 'Is there anything to take from another one? Mixing is fine.'] : website ? ['What feels confusing or hard to use?', 'What\'s missing?', 'Is there anything you would change? We can still change the brand kit too.'] : [];
+  const count = website ? `${sites.length === 1 ? '1 website' : `${sites.length} websites`}, ${designs.length === 1 ? '1 page' : `${designs.length} pages`}` : designs.length === 1 ? '1 design' : `${designs.length} designs`;
+  fs.writeFileSync(at, `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width">\n<title>Review: ${text(step.name)}</title>\n<style>
+body{margin:0 auto;max-width:1500px;padding:24px;font:18px/1.5 system-ui,sans-serif;color:#222;background:#f4f4f4}h1{font-size:18px;font-weight:600}h2{font-size:clamp(30px,4vw,48px);line-height:1.1;margin:56px 0 0}h3{font-size:22px;margin:24px 0 0}p{margin:4px 0 12px}.what{font-size:20px;margin-top:10px}a{color:inherit;font-weight:600}.ask{margin-top:56px;font-size:20px}
+div{display:flex;gap:16px;align-items:flex-start}figure{margin:0;max-height:85vh;overflow:auto;background:#fff;border:1px solid #ccc}.desktop{flex:1440}.phone{flex:390}img{display:block;width:100%}@media(max-width:700px){div{flex-direction:column}figure{width:100%;box-sizing:border-box}}
+</style>\n</head>\n<body>\n<h1>${text(step.name)}: ${count}. Scroll inside a screenshot to see the whole page.</h1>\n${body.join('\n')}\n${asks.length ? `<section class="ask">\n<h2>What do you think?</h2>\n<ul>${asks.map((q) => `<li>${q}</li>`).join('')}</ul>\n<p>Answer in the chat, in your own words.</p>\n</section>\n` : ''}</body>\n</html>\n`);
+  console.log(`REVIEW:   ${posixRel(dir, at)} (${count})`);
+}
+
+// Drift of one approval against the step's current artifacts: changed files, and files added since.
+function approvalDrift(dir, step, approval) {
+  if (!approval || !approval.hashes) return [];
+  const cur = computeStepHashes(dir, step);
+  const drifted = Object.keys(approval.hashes).filter((k) => approval.hashes[k] !== cur[k]);
+  drifted.push(...Object.keys(cur).filter((k) => !(k in approval.hashes)).map((k) => `${k} (added)`));
+  return drifted;
+}
+
+// The brand kit is not final until the website is approved: approving Step 5 also covers what changed in the kit since its own approval.
+function renewKitApproval(dir, state, note) {
+  const a = state.currentStep === 'page-comps' && state.approvals && state.approvals['brand-kits']; const kit = stepBySlug('brand-kits');
+  if (!a || !approvalDrift(dir, kit, a).length) return [];
+  const { errors, pending } = checkStep(dir, 'brand-kits', state); if (errors.length || pending.length) return [...errors, ...pending].map((e) => `the brand kit changed and no longer passes its own checks: ${e}`);
+  state.approvals['brand-kits'] = { ...a, approvedAt: new Date().toISOString(), note: `${a.note}; changed during the website review: ${note}`, hashes: computeStepHashes(dir, kit) };
+  console.log('The brand kit changed during the website review; this approval covers it too.'); return [];
+}
+
+// Step 5 comp pages: one code-built, responsive page per route, uwg-docs/comps/<page>.html (index.html is Home).
+function compPages(dir) {
+  const cd = path.join(docsDir(dir), 'comps');
+  if (!fs.existsSync(cd)) return [];
+  return fs.readdirSync(cd).filter((f) => /\.html$/i.test(f) && !/brand[-_]?kit/i.test(f)).map((f) => path.join(cd, f));
+}
+// PROJECT-RULES §6, the one home of who does what (any model or agent can fill any role):
+// - **Roles:** design: <…> · code: <…> · critique: <…> · images only: <… or none> · chosen by: "<the user's words>", <YYYY-MM-DD>
+const ROLE_KEYS = ['design', 'code', 'critique', 'images only'];
+function rolesLine(rulesMd) {
+  const md = rulesMd || '';
+  const m = md.match(/^[ \t]*-[ \t]*\*\*Roles:\*\*[ \t]*(\S.*)$/m);
+  if (m) {
+    const raw = m[1].trim(); const roles = {};
+    for (const part of raw.split(/\s*[·|;]\s*(?=(?:design|code|critique|images only|chosen by)\s*:)/i)) { const kv = part.match(/^(design|code|critique|images only|chosen by)\s*:\s*(.+)$/i); if (kv) roles[kv[1].toLowerCase()] = kv[2].trim(); }
+    // "none" is a real answer only for images only; placeholders and filler words are unset
+    const filled = (k, v) => !!v && !/^</.test(v) && !/^(tbd|todo|tba|n\/?a|\?+|\.+|…)$/i.test(v) && (k === 'images only' || !/^none$/i.test(v)) && v.replace(/[\s<>]/g, '').length >= 2;
+    const missing = ROLE_KEYS.filter((k) => !filled(k, roles[k]));
+    if (!/^"[^"]{3,}"\s*,\s*20\d{2}-\d{2}-\d{2}$/.test(roles['chosen by'] || '')) missing.push('chosen by ("<the user\'s words>", YYYY-MM-DD)');
+    return { raw, roles, missing };
+  }
+  return null;
+}
+// PROJECT-RULES §1, one row per step slug (G11): presence of 3 studied references only; the judgment stays with critics and the owner.
+// - **Reference work · brand-kits:** https://a.example (signature hover on the index) · https://b.example (type scale) · https://c.example (scroll-linked hero)
+function referenceRow(rulesMd, slug) {
+  const s1 = getSectionSlice(rulesMd || '', '## 1. The Bar') || '';
+  const m = s1.match(new RegExp(`^\\s*-\\s*\\*\\*Reference work · ${slug}:\\*\\*[ \\t]*(\\S.*)$`, 'm'));
+  if (!m) return null;
+  // a note that is a template placeholder or filler is not a study; one site counts once (host case, trailing slash)
+  const refs = [...m[1].matchAll(/(https?:\/\/[^\s)·]+)\s*\(([^)]{3,})\)/g)].map((x) => ({ url: x[1], studied: x[2].trim() })).filter((r) => !/^</.test(r.studied) && !/^(tbd|todo|\.+|…+)$/i.test(r.studied));
+  const key = (u) => u.replace(/^(https?:\/\/[^/]+)/i, (h) => h.toLowerCase()).replace(/\/+$/, '');
+  return { raw: m[1].trim(), refs, urls: new Set(refs.map((r) => key(r.url))) };
+}
+const ROLES_REMINDER = 'Roles: not recorded yet. Ask the user who designs, codes and critiques, and who may only render images (reference/step-1-discovery.md §1c); record their words in PROJECT-RULES §6.';
+
+// Studio designers at a step: the folders under uwg-docs/studio/<slug>/ that hold a NOTES.md (the designer's hand-in note).
+function studioDesigners(dir, slug) {
+  const sd = studioDir(dir, slug);
+  if (!fs.existsSync(sd)) return [];
+  return fs.readdirSync(sd, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(sd, e.name, 'NOTES.md'))).map((e) => e.name);
+}
+
+// The owner chooses at the kit and comp steps when the project runs them as studio rounds (uwg-bans "studio: yes", or 2+ designers on disk).
+const CHOICE_ROUNDS = { 'brand-kits': true, 'page-comps': true };
+// Why the owner decides this step even in --auto ('' when they do not).
+function ownerChooses(dir, slug) {
+  if (CHOICE_ROUNDS[slug] && (parseBans(readFileIfExists(rulesPath(dir)) || '').studio || studioDesigners(dir, slug).length >= 2)) return 'several designers worked on this step, so the owner chooses';
+  if (slug === 'design-system' && retires(readFileIfExists(path.join(docsDir(dir), 'DESIGN-SYSTEM.md')) || '')) return 'DESIGN-SYSTEM §9 lists components to retire, and only the owner approves removing them';
+  return '';
+}
+// Any §9 line about retiring counts, unless it or its Retire value starts with none, nothing or n/a and names no file.
+const retires = (ds) => (getSectionSlice(ds, '## 9.') || '').split('\n').some((l) => /\bretir/i.test(l) && !/^[\s*>-]*(?:\w*\bretir\w*[\s*:]+)?(?:none|nothing|n\/a)\b[^`/]*$/i.test(l));
+
+// Kit boards by base name: uwg-docs/brand-kits/brand-kit-<x>.html plus its two screenshots; `images` are the pictures under that name.
+function kitBoards(dir) {
+  const kd = path.join(docsDir(dir), 'brand-kits');
+  if (!fs.existsSync(kd)) return [];
+  const files = fs.readdirSync(kd).filter((x) => /brand[-_]?kit/i.test(x));
+  const base = (x) => x.replace(/(?:\.(?:desktop|phone))?\.(?:html|png|jpe?g|webp)$/i, '');
+  return [...new Set(files.filter((x) => base(x) !== x).map(base))].sort().map((b) => ({ base: b, html: path.join(kd, b + '.html'), images: files.filter((x) => base(x) === b && !/\.html$/i.test(x)) }));
+}
+
+const KIT_ELEMENTS = ['wordmark', 'color', 'type', 'photo', 'material', 'voice', 'home-desktop', 'home-phone', 'signature'];
+
+// Step 4 kits: every board is a live HTML source plus its two screenshots.
+function checkKits(dir, errors, warnings) {
+  const valid = []; const htmlToLint = [];
+  for (const b of kitBoards(dir)) {
+    const name = path.basename(b.html);
+    if (!fs.existsSync(b.html)) { errors.push(`Brand Kit ${b.base}: ${b.images.join(', ')} has no live HTML source (expected uwg-docs/brand-kits/${name} next to it). Kits are code-built boards; an image-model render is a reference only and never counts.`); continue; }
+    const html = readFileIfExists(b.html) || '';
+    const tags = readHtml(html); const visible = visibleText(tags);
+    const have = new Set(tags.map((t) => (t.attrs['data-kit'] || '').toLowerCase()));
+    const missing = KIT_ELEMENTS.filter((e) => !have.has(e));
+    const problems = [];
+    if (visible.length < 400) problems.push(`only ${visible.length} visible characters (a real board carries real copy and specs)`);
+    if (missing.length) problems.push(`missing data-kit element(s): ${missing.join(', ')}`);
+    if (!/prefers-reduced-motion/i.test(html)) problems.push('no prefers-reduced-motion rule for the signature move');
+    problems.push(...screenshotProblems(dir, b.html, KIT_SIZE));
+    if (problems.length) { errors.push(`Brand Kit ${name}: ${problems.join('; ')}. See reference/step-4-brand-kits.md §2.`); continue; }
+    const same = [b.html, shotOf(b.html, 'desktop')].map(sha256File); const dupe = valid.find((v) => v.same.some((h) => same.includes(h)));
+    if (dupe) { errors.push(`Brand Kit ${name} is identical to ${dupe.base}.html (same HTML or same screenshot); boards must be divergent readings of EXPERIENCE-CONTRACT §0, so it does not count.`); continue; }
+    valid.push({ base: b.base, same }); htmlToLint.push(b.html);
+  }
+  if (valid.length < 2) {
+    errors.push(`Brand Kit gate failed: ${valid.length} valid brand kit(s) in uwg-docs/brand-kits/ (need ≥2 divergent boards, each brand-kit-<letter>.html with its desktop and phone screenshots; see reference/step-4-brand-kits.md §2).`);
+  }
+  if (htmlToLint.length) {
+    const kl = lintFiles(dir, htmlToLint, { kit: true, static: true });
+    errors.push(...kl.errors.map((e) => `Brand Kit lint: ${e}`)); warnings.push(...kl.warnings);
+  }
+  checkFactDiff(dir, 'brand-kits', errors);
+}
+
+// G13: each link from one page of the sample website to another opens a file that is there, and the part it names, straight from the disk.
+function brokenLinks(dir, pages) {
+  const ids = new Map(); const has = (f, id) => { if (!ids.has(f)) ids.set(f, new Set(readHtml(readFileIfExists(f) || '').flatMap((t) => [t.attrs.id, t.attrs.name]).filter(Boolean))); return ids.get(f).has(id); };
+  return pages.flatMap((f) => [...new Set(readHtml(readFileIfExists(f) || '').filter((t) => t.name === 'a' && t.attrs.href).map((t) => t.attrs.href.trim()))].flatMap((href) => {
+    if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#?$|#top$)/i.test(href)) return [];
+    const to = /^[?#]/.test(href) ? f : localRef(f, href); let id = href.split('#')[1] || ''; try { id = decodeURIComponent(id); } catch {}
+    const why = !to ? 'no such file; link to it by its file name, such as about.html' : id && id !== 'top' && /\.html?$/i.test(to) && !has(to, id) ? `no element with id "${id}" there` : '';
+    return why ? [`${posixRel(dir, f)}: the link "${href}" opens nothing (${why}).`] : [];
+  }));
+}
+
+// Step 5 comps: code-built whole pages from the locked kit, one per routed page, captured at desktop and phone; the set passes lint --site.
+function checkComps(dir, state, errors, warnings) {
+  const cd = path.join(docsDir(dir), 'comps');
+  const pages = compPages(dir);
+  let sd = null; try { sd = JSON.parse(readFileIfExists(path.join(docsDir(dir), 'SOURCE-DATA.json')) || 'null'); } catch {}
+  for (const list of (sd && sd.lists) || []) if (!list.page) errors.push(`SOURCE-DATA.json list "${list.name}" has no "page". From Step 5 every list names the page the IA routes it to (e.g. "about.html", EXPERIENCE-CONTRACT §1), so records can't all sit on one Home comp.`);
+  if (!pages.length) {
+    const rasters = fs.existsSync(cd) ? fs.readdirSync(cd).filter((f) => /\.(png|jpg|jpeg|webp)$/i.test(f)).length : 0;
+    errors.push(`Website gate failed: no pages in uwg-docs/comps/ (need <page>.html for Home and every page the IA routes SOURCE-DATA records to, each with <page>.desktop.png and <page>.phone.png).${rasters ? ` Found ${rasters} raster image(s) only: image-model pages are art-direction references (uwg-docs/comps/references/) and never satisfy this gate.` : ''}`);
+  } else {
+    if (!pages.some((f) => normRoute(path.basename(f)) === '')) errors.push('Website gate failed: no Home page (uwg-docs/comps/index.html).');
+    for (const p of pages) errors.push(...screenshotProblems(dir, p).map((x) => `Page ${path.basename(p)}: ${x}.`));
+    const sl = lintFiles(dir, pages, { site: true });
+    for (const x of brokenLinks(dir, pages)) errors.push(`G13: ${x}`);
+    errors.push(...sl.errors.map((e) => `Website lint --site: ${e}`)); warnings.push(...sl.warnings);
+  }
+  checkFactDiff(dir, 'comps', errors);
+}
+
+// Image-model references (uwg-docs/<sub>/references/) need a FACT-DIFF.md that checks every claim each image shows.
+function checkFactDiff(dir, sub, errors) {
+  const refDir = path.join(docsDir(dir), sub, 'references');
+  if (!fs.existsSync(refDir)) return;
+  const imgs = fs.readdirSync(refDir).filter((f) => /\.(png|jpg|jpeg|webp)$/i.test(f));
+  if (!imgs.length) return;
+  const fd = readFileIfExists(path.join(refDir, 'FACT-DIFF.md'));
+  const how = 'list every date, number, name and title the image shows, each marked "matches §<n>" (PROJECT-RULES) or "invented"; invented content never reaches a designer brief';
+  if (!fd || !fd.trim()) { errors.push(`uwg-docs/${sub}/references/ holds ${imgs.length} image-model reference(s) without a filled FACT-DIFF.md: ${how}.`); return; }
+  const at = imgs.map((i) => ({ i, pos: fd.indexOf(i) })).sort((a, b) => a.pos - b.pos);
+  for (let k = 0; k < at.length; k++) {
+    if (at[k].pos === -1) { errors.push(`uwg-docs/${sub}/references/FACT-DIFF.md does not cover ${at[k].i}: ${how}.`); continue; }
+    const seg = fd.slice(at[k].pos, k + 1 < at.length ? at[k + 1].pos : undefined);
+    if (!/matches\s*§\s*\d|\binvented\b/i.test(seg)) errors.push(`uwg-docs/${sub}/references/FACT-DIFF.md names ${at[k].i} but checks no claim for it: ${how}.`);
+  }
+}
+
+// Step 6 design system: the atomic system from the locked kit and approved comps, before any production code (G1-G9, G12).
+const DS_SECTIONS = ['## 1. Tokens Used', '## 2. Atoms', '## 3. Molecules', '## 4. Organisms', '## 5. Templates', '## 6. Pages', '## 7. Motion Inventory', '## 8. File Structure & Layer Rules', '## 9. Catalog & Tests Plan', '## 10. Reference Work'];
+const LEVELS = { '## 2. Atoms': 'atom', '## 3. Molecules': 'molecule', '## 4. Organisms': 'organism', '## 5. Templates': 'template' };
+const STATES = ['default', 'hover', 'focus-visible', 'active', 'disabled', 'loading', 'error', 'empty', 'success'];
+const COLOR_RE = /(?<![A-Za-z0-9&])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![A-Za-z0-9-])|(?<![A-Za-z0-9-])(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\((?:[^()]|\([^()]*\))*\)/gi;
+// A "#" that names a place, not a color: URLs, markdown anchors, url(#id), link attributes, DOM queries.
+const HASH_REFS = /https?:\/\/[^\s"'`)]+|\]\(#[^)]*\)|\burl\(\s*["']?#[^)]*\)|\b(?:href|to|hash|htmlFor)\s*[=:]\s*\{?\s*["'`][^"'`\n]*["'`]|\b(?:querySelector(?:All)?|closest|matches)\(\s*["'`][^"'`\n]*["'`]/gi;
+// The color values a text writes out (G2, G4). Computed (${…}) and token-built (var(…), from var(…)) colors are not literals.
+function colorLiterals(text) {
+  const t = text.replace(HASH_REFS, ' ');
+  return [...new Set(t.match(COLOR_RE) || [])].filter((c) => !c.includes('${') && !/\(\s*(?:from\s+)?var\(/i.test(c));
+}
+function normColor(c) { let v = c.toLowerCase().replace(/\s+/g, ''); if (/^#[0-9a-f]{3,4}$/.test(v)) v = '#' + [...v.slice(1)].map((h) => h + h).join(''); return v; }
+
+// DESIGN.md frontmatter, block style as `impeccable document` writes it: only the blocks the gates read; no YAML dependency.
+function designTokens(md) {
+  const fm = ((md || '').replace(/^\uFEFF/, '').match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1];
+  if (!fm) return null;
+  // a block: the indented lines under `key:`, with blank lines and comment lines inside it
+  const block = (key) => { const m = fm.match(new RegExp(`^${key}:[ \\t]*(?:#.*)?\\r?\\n((?:(?:[ \\t]+.*|[ \\t]*#.*|[ \\t]*)\\r?\\n?)+)`, 'm')); return m ? m[1] : null; };
+  // any indented `key: value` under colors (flat, or grouped such as light:/dark:), quotes and a trailing # comment stripped
+  const colors = {}; for (const l of (block('colors') || '').split('\n')) { const kv = l.match(/^[ \t]+([\w-]+):[ \t]*(?:"([^"]*)"|'([^']*)'|([^\s#][^#\r\n]*?|#[0-9a-fA-F]{3,8}))[ \t]*(?:#.*)?\r?$/); if (kv) colors[kv[1]] = (kv[2] || kv[3] || kv[4] || '').trim(); }
+  return { colors, hasTypography: !!block('typography'), colorValues: new Set(Object.values(colors).map(normColor)) };
+}
+
+// Markdown pipe table under a section: rows as objects keyed by the lowercased header cells.
+function parseTable(slice) {
+  const rows = (slice || '').split('\n').filter((l) => /^\s*\|/.test(l));
+  if (rows.length < 2) return [];
+  // split on | outside `code` spans, so a path like `src/{atoms|molecules}` stays one cell
+  const cells = (l) => l.trim().replace(/^\||\|$/g, '').split(/\|(?=(?:[^`]*`[^`]*`)*[^`]*$)/).map((c) => c.trim());
+  const head = cells(rows[0]).map((h) => h.toLowerCase());
+  const sep = (l) => /^\|?\s*:?-{2,}/.test(l.trim());
+  const isHead = (l) => cells(l).map((c) => c.toLowerCase()).join('|') === head.join('|');
+  return rows.slice(1).filter((l) => !sep(l) && !isHead(l)).map((l) => Object.fromEntries(cells(l).map((c, i) => [head[i], c])));
+}
+// The one DESIGN-SYSTEM.md parser (Steps 6 and 7). Component columns: | Name | Purpose | Variants | States | Responsive | A11y | Motion | Path |
+function parseDesignSystem(md) {
+  const comps = [];
+  for (const [h, level] of Object.entries(LEVELS)) for (const r of parseTable(getSectionSlice(md, h))) comps.push({ ...r, level });
+  return {
+    comps,
+    pages: parseTable(getSectionSlice(md, '## 6. Pages')), // | Page | Comp | Template |
+    motion: parseTable(getSectionSlice(md, '## 7. Motion Inventory')), // | ID | Trigger | Properties | Duration | Easing | Sequence | Budget | Reduced motion |
+  };
+}
+// A filled cell: not empty, "-", a <placeholder> or a bare "n/a" ("n/a: reason" is filled).
+const cellFilled = (v) => !!v && v !== '-' && !/^<.*>$/.test(v) && (!/^n\/a/i.test(v) || /^n\/a:\s*\S.{2,}/i.test(v));
+
+function checkDesignSystem(dir, state, errors, warnings) {
+  const where = 'reference/step-6-design-system.md';
+  const tok = designTokens(readFileIfExists(path.join(dir, 'DESIGN.md')));
+  if (!tok || !Object.keys(tok.colors).length || !tok.hasTypography) errors.push(`G1: DESIGN.md at the project root needs frontmatter with colors and typography, in block style (one token per indented line, as \`impeccable document\` writes it); run \`impeccable document\` in scan mode over the approved comps and the locked kit board (${where} §2).`);
+  checkBrandColorsInDesign(dir, state, tok, errors, warnings); // G2, also at polish-launch
+  const ds = readFileIfExists(path.join(docsDir(dir), 'DESIGN-SYSTEM.md'));
+  if (!ds) { errors.push(`G3: missing uwg-docs/DESIGN-SYSTEM.md (template: reference/templates.md Artifact 9; ${where}).`); return; }
+  const sec = []; checkRequiredSections(ds, 'DESIGN-SYSTEM.md', DS_SECTIONS, sec, 40); errors.push(...sec.map((e) => `G3: ${e} (template: reference/templates.md Artifact 9; ${where}).`));
+  const ph = findPlaceholderTokens(ds); if (ph.length) errors.push(`G3: DESIGN-SYSTEM.md has unfilled placeholders: ${ph.join(', ')}; replace each with the system's real value.`);
+  const lits = colorLiterals(ds); if (lits.length) errors.push(`G4: DESIGN-SYSTEM.md names color values (${lits.slice(0, 5).join(', ')}); reference tokens by name, e.g. {colors.primary} (DESIGN.md owns values).`);
+  const sys = parseDesignSystem(ds);
+  if (!sys.comps.length) errors.push('G5: DESIGN-SYSTEM.md lists no components in §2-§5 tables (| Name | Purpose | Variants | States | Responsive | A11y | Motion | Path |).');
+  const seen = new Map(); for (const c of sys.comps) { const k = (c.name || '').toLowerCase(); if (seen.has(k)) errors.push(`G5: component name "${c.name}" appears in ${seen.get(k)} and ${c.level}; names are unique across levels in DESIGN-SYSTEM.md.`); else seen.set(k, c.level); }
+  for (const c of sys.comps) {
+    const bad = ['states', 'responsive', 'a11y', 'motion'].filter((k) => !cellFilled(c[k]));
+    const missingStates = STATES.filter((st) => !new RegExp(`\\b${st}\\b`, 'i').test(c.states || ''));
+    if (bad.length || missingStates.length) errors.push(`G6: ${c.level} "${c.name}" ${bad.length ? `has empty ${bad.join(', ')}` : ''}${bad.length && missingStates.length ? '; ' : ''}${missingStates.length ? `states cell does not name ${missingStates.join(', ')} (name each state; write "n/a: reason" for one that cannot happen)` : ''} in DESIGN-SYSTEM.md.`);
+  }
+  const templates = new Set(sys.comps.filter((c) => c.level === 'template').map((c) => (c.name || '').toLowerCase()));
+  for (const p of compPages(dir)) {
+    const row = sys.pages.find((r) => (r.comp || '').replace(/`/g, '').trim().toLowerCase() === path.basename(p).toLowerCase());
+    if (!row) errors.push(`G7: comp ${path.basename(p)} is not listed in §6 Pages of DESIGN-SYSTEM.md; add a row | <page> | ${path.basename(p)} | <a §5 template> | (${where}).`);
+    else if (!templates.has((row.template || '').toLowerCase())) errors.push(`G7: §6 maps ${path.basename(p)} to template "${row.template}", which is not a §5 Templates component of DESIGN-SYSTEM.md; name a §5 template or add it there (${where}).`);
+  }
+  const mf = ['trigger', 'properties', 'duration', 'easing', 'budget', 'reduced motion'];
+  for (const m of sys.motion) {
+    const miss = mf.filter((k) => !cellFilled(m[k])); if (miss.length) errors.push(`G8: motion row "${m.id}" lacks ${miss.join(', ')} (DESIGN-SYSTEM.md §7).`);
+    if (m.budget && !/^(continuous|scroll-linked|one-shot)$/i.test(m.budget)) errors.push(`G8: motion row "${m.id}" budget must be continuous, scroll-linked or one-shot (DESIGN-SYSTEM.md §7).`);
+  }
+  for (const m of sys.motion) if (!cellFilled(m.id)) errors.push(`G8: a DESIGN-SYSTEM.md §7 motion row has no ID (trigger "${m.trigger || ''}"); components name rows by ID (${where}).`);
+  if (!sys.motion.some((m) => /^signature\b/i.test(m.id || ''))) errors.push(`G8: DESIGN-SYSTEM.md §7 has no row for the kit's signature move (BRAND-KIT and the kit board's data-kit="signature"); mark its ID "signature" (${where}).`);
+  const ids = new Set(sys.motion.map((m) => (m.id || '').toLowerCase()));
+  // a motion cell lists row IDs by comma; words after an ID ("fade-in on press") describe it
+  for (const c of sys.comps) if (!/^n\/a/i.test(c.motion || '')) for (const id of (c.motion || '').replace(/`/g, '').split(/\s*,\s*/).map((x) => x.split(/\s+/)[0]).filter(Boolean)) if (!ids.has(id.toLowerCase())) errors.push(`G8: "${c.name}" names motion row "${id}", which DESIGN-SYSTEM.md §7 does not define.`);
+  checkSpecimen(dir, sys, errors, warnings); // G9
+  checkSchemaVertical(dir, state, errors, warnings); // G12, also at build-plumbing
+}
+function checkSpecimen(dir, sys, errors, warnings) {
+  const rel = 'uwg-docs/design-system/index.html'; const sp = path.join(docsDir(dir), 'design-system', 'index.html'); const html = readFileIfExists(sp);
+  if (!html) { errors.push(`G9: missing ${rel} (the specimen: every component in every state, built from the comps' CSS; reference/step-6-design-system.md).`); return; }
+  const have = new Set(readHtml(html).map((t) => (t.attrs['data-ds'] || '').toLowerCase()));
+  const miss = sys.comps.filter((c) => !have.has((c.name || '').toLowerCase())).map((c) => c.name);
+  if (miss.length) errors.push(`G9: specimen ${rel} has no data-ds block for ${miss.slice(0, 8).join(', ')}.`);
+  errors.push(...screenshotProblems(dir, sp).map((x) => `G9: specimen ${rel}: ${x}.`));
+  const l = lintFiles(dir, [sp], { kit: true, static: true }); errors.push(...l.errors.map((e) => `G9 lint: ${e}`)); warnings.push(...l.warnings);
+}
+function checkBrandColorsInDesign(dir, state, tok, errors, warnings) {
+  const bk3 = getSectionSlice(readFileIfExists(path.join(docsDir(dir), 'BRAND-KIT.md')) || '', '## 3. Proportional Color System') || '';
+  const miss = [...new Set(colorLiterals(bk3).map(normColor))].filter((c) => !(tok && tok.colorValues.has(c)));
+  if (miss.length) errors.push(`G2: BRAND-KIT §3 color(s) ${miss.slice(0, 6).join(', ')} are not in DESIGN.md frontmatter colors; DESIGN.md is BRAND-KIT's enforced projection (reference/step-6-design-system.md §2).`);
+}
+const VERTICALS = ['local', 'ecommerce', 'saas'];
+function checkSchemaVertical(dir, state, errors, warnings) {
+  const v = parseBans(readFileIfExists(rulesPath(dir)) || '').schemaVertical; const bad = v.filter((x) => !VERTICALS.includes(x));
+  if (v.length === 1 && v[0] === 'none') return; // a publication, a nonprofit, a personal site: the base @graph alone
+  if (!v.length || bad.length) errors.push(`G12: uwg-bans in PROJECT-RULES §5 needs "schema-vertical:" with one or more of ${VERTICALS.join(', ')}, or none${bad.length ? `, not "${bad.join(', ')}"` : ''}, so the build packet loads only what this business needs (SKILL.md, the context law).`);
+}
+
+// Steps 7-8 build gates B2, B7, B8, B9.
+// B2: the foundations stay approved during the build. At polish-launch, DESIGN.md and its sidecar are refreshed from shipped code
+// and are hash-bound by the polish-launch approval (STEPS artifacts), so they are left out of this drift check there.
+function checkFoundations(dir, state, errors, warnings) {
+  for (const slug of ['brand-kits', 'page-comps', 'design-system']) {
+    const a = state.approvals && state.approvals[slug];
+    if (!a) { errors.push(`B2: no approval for ${slug}; the build starts only after kit, comps and design system are approved (\`uwg reopen\` to that step if it was skipped).`); continue; }
+    let drift = approvalDrift(dir, stepBySlug(slug), a);
+    if (slug === 'design-system' && state.currentStep === 'polish-launch') drift = drift.filter((k) => !/^(DESIGN\.md|\.impeccable[\\/]design\.json)/.test(k));
+    if (drift.length) errors.push(`B2: approved ${slug} artifact(s) changed after approval: ${drift.slice(0, 6).join(', ')}. Restore them, or the owner reopens ${slug} (\`uwg reopen <dir> --step ${slug} --reason "<the owner's words>"\`).`);
+  }
+}
+
+// B7: the one place UWG runs a project command: the owner's own "check:" string from PROJECT-RULES, in the project folder.
+function runProjectCheck(dir, state, errors, warnings) {
+  const cmd = parseBans(readFileIfExists(rulesPath(dir)) || '').check;
+  if (!cmd) { errors.push('B7: uwg-bans has no "check:" command (typecheck, lint, unit and interaction tests, axe a11y at error level, visual regression, build, budgets, dependency audit, secret scan; reference/build-standards.md item 12).'); return; }
+  const r = require('child_process').spawnSync(cmd, { cwd: dir, shell: true, encoding: 'utf8', timeout: 30 * 60 * 1000, maxBuffer: 64 << 20 });
+  if (r.status !== 0) {
+    const tail = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').slice(-15).join('\n');
+    const how = r.error && r.error.code === 'ETIMEDOUT' ? 'did not finish within 30 minutes' : r.error && r.error.code === 'ENOBUFS' ? 'printed more than 64 MB, so it was stopped' : r.status === null ? `was stopped by signal ${r.signal}` : `exited ${r.status}`;
+    errors.push(`B7: "${cmd}" ${how}; done means the full check passes (reference/build-standards.md item 12). Last lines:\n${tail}`);
+  }
+}
+
+// B8: a cheap floor; the full scanner (e.g. gitleaks) runs inside check:. Patterns from the gitleaks default config.
+const SECRET_RES = [
+  ['private key', /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----/],
+  ['AWS access key', /\b(?:AKIA|ASIA)(?![0-9A-Z]{9}EXAMPLE\b)[0-9A-Z]{16}\b/], // not the example keys AWS prints in its documentation
+  ['GitHub token', /\bgh[pousr]_[A-Za-z0-9]{36,}\b/],
+  ['GitHub fine-grained token', /\bgithub_pat_\w{82}\b/],
+  ['Slack token', /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/],
+  ['Stripe live key', /\b[sr]k_live_[0-9A-Za-z]{24,}\b/],
+  ['Google API key', /\bAIza[0-9A-Za-z_-]{35}(?![\w-])/] // last: it is the one kind that can belong on a page, so any other secret in the file is named first
+];
+// A Google key the visitor's browser needs (Maps, for example) is public by design: in a page, a client component or the built client files, or in a Maps script, embed or Static Maps address. In server code, config and docs it is a secret.
+function browserKey(dir, f, text, roots, whole) {
+  const rel = path.relative(dir, f); const inSite = roots.some((r) => isUnder(f, r)) && !isUnder(f, docsDir(dir)) && !/^(?:api|functions|netlify|server|workers?)[\\/]|^_worker\.js$|\.config\.[cm]?js$/i.test(path.relative(roots.find((r) => isUnder(f, r)), f));
+  return /\.(?:html?|vue|svelte)$/i.test(rel) || (inSite && (whole ? /\.(?:m?js|css)$/i : /\.(?:m?js|css|txt|json)$/i).test(rel)) || /^\s*["']use client["']/.test(stripComments(text))
+    || (SOURCE_EXT.test(rel) && !SECRET_RES.at(-1)[1].test(text.replace(/\/maps\/(?:api\/(?:js|staticmap)\?|embed\/)[^"'`\s]*/g, '')));
+}
+const TEXT_EXT = new RegExp(`${SOURCE_EXT.source}|${/\.(?:json|ya?ml|toml|env|txt|md|xml|pem|key|ini|conf|cfg|properties|tfvars|tf|sh|bash|zsh|ps1|bat|py|rb|go|java|cs|sql|ipynb)$|(?:^|[\\/])(?:(?:Docker|Container|Make)file[^\\/]*|\.env[^\\/]*|\.npmrc|id_(?:rsa|ecdsa|ed25519|dsa))$/.source}`, 'i');
+function scanSecrets(dir, state, errors, warnings) {
+  const files = listSourceFiles(dir, TEXT_EXT); // generated code, built output and project docs can hold a key too
+  if (state.buildTarget) for (const [, r] of siteRoots(buildRoot(dir, state))) files.push(...walkFiles(r, { match: (n) => TEXT_EXT.test(n), skipDir: (n) => n === 'node_modules' || n === '.git' }));
+  const hits = []; const shown = []; const roots = state.buildTarget ? siteRoots(buildRoot(dir, state)).map(([, r]) => r) : []; const whole = roots.some((r) => r === dir || isUnder(dir, r)); // whole: the project folder itself is the site
+  for (const f of new Set(files)) {
+    const rel = path.relative(dir, f);
+    if (!isRegularFile(f)) continue;
+    if (/(?:^|[\\/])\.env[^\\/]*$/.test(rel) && !/\.env(?:\.[\w-]+)*\.(?:example|sample|template)$/.test(rel)) { hits.push(`${rel} (env file; it must be git-ignored)`); continue; }
+    if (fs.statSync(f).size > 2 * 1024 * 1024) continue;
+    const text = fs.readFileSync(f, 'utf8'); const hit = SECRET_RES.find(([, re]) => re.test(text));
+    if (hit) hit === SECRET_RES.at(-1) && browserKey(dir, f, text, roots, whole) ? shown.push(rel) : hits.push(`${rel} (${hit[0]})`);
+  }
+  if (shown.length) warnings.push(`B8: a Google API key is in pages or client code, where every visitor can read it: ${shown.slice(0, 8).join(', ')}. That is right for a browser key (Maps). In Google's console, restrict the key to this website and to the APIs it uses (reference/build-standards.md item 11).`);
+  if (hits.length) errors.push(`B8: possible secret(s) in the repo or build: ${hits.slice(0, 8).join(', ')}. Move them to the host's secret store; commit only an example env file (.env.example) and keep real ones git-ignored (reference/build-standards.md item 11).${hits.some((x) => x.endsWith('(Google API key)')) ? ' If the Google key is a browser key (Maps), read it from a public environment variable (VITE_, NEXT_PUBLIC_, PUBLIC_) and restrict it in Google\'s console.' : ''}`);
+}
+
+// B9: gzipped bytes of the local JS each built page loads at the start: <script src>, inline scripts, modulepreload links, and the modules they import statically.
+// The budget number lives in build-standards.md item 8; this constant enforces it. A declared js-budget is a framework's measured runtime plus this allowance.
+const JS_BUDGET_KB = 60;
+function initialScripts(file, root) {
+  const { tags, local } = openPage(file, root); const found = new Set(); const lost = new Set(); const inline = [];
+  const add = (ref, from) => { const p = local(ref, from); if (p === null) lost.add(ref); else if (p && !found.has(p)) { found.add(p); imports(fs.readFileSync(p, 'utf8'), p); } };
+  const imports = (js, from) => { for (const m of js.matchAll(/\b(?:from|import)\s*["'](\.{0,2}\/[^"'\n]+)["']/g)) add(m[1], from); };
+  for (const t of tags) {
+    if (relIs(t, 'modulepreload')) add(t.attrs.href, file);
+    if (t.name !== 'script' || t.close || 'nomodule' in t.attrs) continue;
+    const type = t.attrs.type || '';
+    if (t.attrs.src) add(t.attrs.src, file);
+    else if (/^(?:|module|(?:text|application)\/javascript)$/i.test(type) && !/^\s*\(?self\.__next_f\b/.test(t.body)) { inline.push(t.body); if (/^module$/i.test(type)) imports(t.body, file); } // code, not data blocks (JSON-LD, Next.js page data)
+  }
+  return { found: [...found], lost: [...lost], inline: inline.join('\n') };
+}
+function jsBudget(dir, state, errors, warnings) {
+  const target = buildRoot(dir, state); const zlib = require('zlib'); const over = []; const lost = new Map(); const size = new Map();
+  const own = parseBans(readFileIfExists(rulesPath(dir)) || '').jsBudget; let budget = JS_BUDGET_KB;
+  if (own && !(own.kb > 0 && (own.kb <= JS_BUDGET_KB || own.kb <= Math.ceil(own.measured + JS_BUDGET_KB)))) errors.push(`B9: js-budget must be a number of KB with its measurement beside it, at most ${JS_BUDGET_KB} KB over it: "js-budget: 203   # an empty page of this setup is 142.2 KB". ${JS_BUDGET_KB} KB applies until then (reference/build-standards.md item 8).`);
+  else if (own) { budget = own.kb; if (budget > JS_BUDGET_KB) warnings.push(`B9: this project raises the JS budget to ${budget} KB (the default is ${JS_BUDGET_KB} KB). Measurement: ${own.note}`); }
+  for (const page of findFiles(target, /\.html$/i, 6)) {
+    const js = initialScripts(page, target); for (const ref of js.lost) if (!lost.has(ref)) lost.set(ref, path.relative(dir, page));
+    const bytes = js.found.reduce((n, p) => { if (!size.has(p)) size.set(p, zlib.gzipSync(fs.readFileSync(p)).length); return n + size.get(p); }, js.inline ? zlib.gzipSync(js.inline).length : 0);
+    if (bytes > budget * 1024) over.push(`${path.relative(dir, page)} ${(bytes / 1024).toFixed(1)} KB`);
+  }
+  if (lost.size) warnings.push(`B9: ${lost.size} local script(s) were not found under ${path.relative(dir, target) || '.'}, so they are not in the JS budget: ${[...lost].slice(0, 6).map(([ref, page]) => `${ref} (${page})`).join(', ')}. Point the build target at the served folder, or measure the budget in check: (reference/build-standards.md item 8).`);
+  if (over.length) errors.push(`B9: initial JS over the ${budget} KB gzipped budget: ${over.slice(0, 6).join(', ')}.${own ? '' : ' If the framework alone needs more, measure it and set js-budget.'} Code-split and lazy-load heavy effects; the designed moment stays (reference/build-standards.md items 8-9).`);
+}
+const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[\s;{}(,])\/\/[^\n]*/g, '$1');
+// B11: the security headers. Step 7: declared in deploy config, framework config or middleware. Step 8: the live response in RELEASE-RECORD §1.
+const REQUIRED_HEADERS = ['content-security-policy', 'strict-transport-security', 'x-content-type-options', 'referrer-policy', 'permissions-policy'];
+const CSP_DIRECTIVES = ['object-src', 'base-uri', 'frame-ancestors'];
+function headerProblems(text, { requireEnforcingCsp }) {
+  const t = text.toLowerCase(); const miss = REQUIRED_HEADERS.filter((h) => !t.includes(h));
+  if (!requireEnforcingCsp && miss[0] === 'content-security-policy' && t.includes('content-security-policy-report-only')) miss.shift();
+  if (requireEnforcingCsp && !/^content-security-policy\s*:/m.test(t)) miss.includes('content-security-policy') || miss.push('content-security-policy (enforcing, not report-only)');
+  // Step 8 judges the directives of the enforcing policy itself, not of a report-only one beside it
+  const csp = requireEnforcingCsp ? [...t.matchAll(/^content-security-policy\s*:(.*)$/gm)].map((m) => m[1]).join(';') : t;
+  const d = CSP_DIRECTIVES.filter((x) => !csp.includes(x));
+  return [...miss, ...d.map((x) => `CSP directive ${x}`)];
+}
+// The files that can declare response headers: host and framework config, middleware, and the _headers file a build carries.
+function headerFiles(dir, state) {
+  const names = ['vercel.json', 'vercel.ts', 'netlify.toml', '.htaccess', '_headers', 'public/_headers', 'static/_headers', ...['proxy', 'middleware'].flatMap((n) => ['ts', 'js'].flatMap((e) => [`${n}.${e}`, `src/${n}.${e}`]))];
+  // the app may sit in a subfolder (web/): the project root and the folder that holds the build output
+  const roots = [...new Set([dir, path.dirname(buildRoot(dir, state))])].filter((r) => fs.existsSync(r) && (r === dir || isUnder(dir, r) || isUnder(r, dir)));
+  const cfg = ['_headers', '.htaccess'].map((n) => path.join(buildRoot(dir, state), n)).concat(roots.flatMap((r) => names.map((n) => path.join(r, n)).concat(fs.readdirSync(r).filter((n) => /^next\.config\.[cm]?[jt]s$|^astro\.config\.|^nuxt\.config\./.test(n)).map((n) => path.join(r, n)))));
+  return [...new Set(cfg)].filter(isRegularFile);
+}
+function checkSecurityHeaders(dir, state, errors, warnings) {
+  if (state.currentStep === 'polish-launch') {
+    const s1 = getSectionSlice(readFileIfExists(path.join(docsDir(dir), 'RELEASE-RECORD.md')) || '', '## 1. Automated Safety Floors') || '';
+    // the final response only: redirects in a \`curl -sIL\` block come first, and their headers prove nothing about the page
+    const curl = (((s1.match(/```[^\n]*\r?\n(HTTP\/[\s\S]*?)```/) || [])[1] || '').match(/HTTP\/[\d.]+\s+\d{3}(?:(?!\nHTTP\/)[\s\S])*$/) || [])[0];
+    if (!curl) return errors.push('B11: RELEASE-RECORD §1 needs the live `curl -sI <url>` output in a fenced block (starting with HTTP/); headers are verified on the real response.');
+    const status = (curl.match(/^HTTP\/[\d.]+\s+(\d{3})/) || [])[1];
+    if (!/^2/.test(status || '')) return errors.push(`B11: the last response in RELEASE-RECORD §1 is HTTP ${status}; record the page's own 2xx response (curl the final URL).`);
+    const miss = headerProblems(curl, { requireEnforcingCsp: true });
+    if (miss.length) errors.push(`B11: live response lacks ${miss.join(', ')} (OWASP HTTP Headers; reference/build-standards.md item 10).`);
+    return;
+  }
+  const text = headerFiles(dir, state).map((p) => fs.readFileSync(p, 'utf8')).join('\n');
+  if (!text) return errors.push('B11: no deploy config, framework config or middleware declares security headers (vercel.json, netlify.toml, _headers, next.config.* headers(), proxy.ts; reference/build-standards.md item 10).');
+  const miss = headerProblems(text, { requireEnforcingCsp: false });
+  if (miss.length) errors.push(`B11: headers config lacks ${miss.join(', ')} (OWASP CSP and HTTP Headers cheat sheets; reference/build-standards.md item 10).`);
+}
+const posixRel = (dir, f) => path.relative(dir, f).split(path.sep).join('/');
+const buildGates = (dir, state, errors, warnings) => { checkFoundations(dir, state, errors, warnings); runProjectCheck(dir, state, errors, warnings); scanSecrets(dir, state, errors, warnings); jsBudget(dir, state, errors, warnings); checkSecurityHeaders(dir, state, errors, warnings); };
+
+function checkStep(dir, slug, state) {
+  const errors = [];
+  const warnings = [];
+  const pending = []; // the record of the owner's choice: `check` waits for it, `approve` and `advance` need it
+  const dDir = docsDir(dir);
+  const briefPath = path.join(dDir, 'BUSINESS-BRIEF.md');
+  const contractPath = path.join(dDir, 'EXPERIENCE-CONTRACT.md');
+  const releasePath = path.join(dDir, 'RELEASE-RECORD.md');
+  const productPath = path.join(dir, 'PRODUCT.md');
+  const brief = readFileIfExists(briefPath);
+  const contract = readFileIfExists(contractPath);
+
+  // Rules travel: PROJECT-RULES.md is the binding brief for every agent, model and round.
+  const rules = readFileIfExists(rulesPath(dir));
+  if (atOrAfter(slug, 'psychology-ia')) {
+    if (!rules) errors.push('Missing uwg-docs/PROJECT-RULES.md (template in reference/templates.md). Every brief to an agent or model must carry it (`uwg brief`).');
+    else {
+      checkRequiredSections(rules, 'PROJECT-RULES.md', ['## 1. The Bar', '## 2. Source-of-Truth Precedence', '## 3. Facts'], errors, 40);
+      if (atOrAfter(slug, 'copy-narrative')) checkRequiredSections(rules, 'PROJECT-RULES.md', ['## 4. Taste', '## 5. Bans', '## 6. Decisions in Force', '## 7. Structure'], errors, 40);
+      if (atOrAfter(slug, 'copy-narrative') && !parseBans(rules).found) errors.push('PROJECT-RULES.md §5 needs a machine-readable ```uwg-bans``` block (fonts, phrases, home-words-max, call-first) so `uwg lint` can enforce it.');
+    }
+  } else if (!rules) {
+    warnings.push(`Start uwg-docs/PROJECT-RULES.md now (§1 The Bar, §2 Source-of-Truth Precedence, §3 Facts); it becomes required at Step ${stepBySlug('psychology-ia').num}.`);
+  }
+  if (atOrAfter(slug, 'psychology-ia') && rules) {
+    const r3 = (getSectionSlice(rules, '## 3.') || '').split('\n').filter((l) => /\bresearch\//.test(l));
+    if (r3.length) warnings.push(`PROJECT-RULES.md §3 cites a research note as a source (${r3[0].trim().slice(0, 80)}). Research notes are never sources: cite the owner's words, a price list, an official record or a primary document.`);
+  }
+  // G11: the bar for this step, from Step 1.
+  {
+    const row = referenceRow(rules, slug);
+    const g11fix = `PROJECT-RULES §1 needs "- **Reference work · ${slug}:** <url> (<what was studied>) · <url> (…) · <url> (…)": at least 3 specific references for this step (reference/templates.md Artifact 5; Steps 1-3: the TYPE-PROFILE's measured top results and the strongest copy in the category; Steps 4-6: Awwwards or FWA winners, or other sites as well made, that fit the Quality Prototype; Step 7: Awwwards Developer Award winners; Step 8: the same references, re-checked live).`;
+    if (!rules) errors.push(`G11: no PROJECT-RULES.md, so no reference row for ${slug}. ${g11fix}`);
+    else if (!row) errors.push(`G11: no reference row for ${slug}. ${g11fix}`);
+    else if (row.urls.size < 3) errors.push(`G11: the reference row for ${slug} has ${row.urls.size} distinct URL(s) with a studied note; need 3. ${g11fix}`);
+  }
+  // G10: the complete Roles line from the kit step on.
+  if (atOrAfter(slug, 'brand-kits') && rules) {
+    const r = rolesLine(rules);
+    const fix = 'PROJECT-RULES §6 needs "- **Roles:** design: … · code: … · critique: … · images only: … · chosen by: \\"<the user\'s words>\\", <date>" (reference/templates.md Artifact 5; asked at Step 1, reference/step-1-discovery.md §1c).';
+    if (!r) errors.push(`G10: no Roles line. ${fix}`);
+    else if (r.missing.length) errors.push(`G10: Roles line lacks ${r.missing.join(', ')}. ${fix}`);
+  }
+  if (atOrAfter(slug, 'page-comps')) {
+    const comps = new Set(slug === 'page-comps' ? compPages(dir) : []);
+    const dl = lintFiles(dir, designHtmlFiles(dir).filter((f) => !comps.has(f)));
+    errors.push(...dl.errors); warnings.push(...dl.warnings);
+  }
+
+  if (slug === 'discovery') {
+    if (!brief) {
+      errors.push('Missing uwg-docs/BUSINESS-BRIEF.md');
+    } else {
+      checkRequiredSections(brief, 'BUSINESS-BRIEF.md', [
+        '## 1. Commercial Definition of Winning',
+        '## 2. Six-Dimension Profile',
+        '## 3. Acquisition Intent',
+        '## 4. Offer Engineering',
+        '## 5. Complete Contact Service Spec',
+        '## 6. Risk-to-Proof & Claims Ledger',
+        '## 7. Asset Reality & Media Plan'
+      ], errors);
+      const ph = findPlaceholderTokens(brief);
+      if (ph.length) errors.push(`BUSINESS-BRIEF.md contains unfilled placeholders: ${ph.join(', ')}`);
+    }
+    const prod = readFileIfExists(productPath);
+    if (!prod || prod.replace(/\s+/g, '').length < 120) {
+      errors.push('Missing or stubbed PRODUCT.md (need ≥120 non-whitespace chars of confirmed product truth).');
+    }
+  } else if (slug === 'psychology-ia') {
+    if (!contract) {
+      errors.push('Missing uwg-docs/EXPERIENCE-CONTRACT.md');
+    } else {
+      // §0 comes first: why this kind of provider, and what the buyer must feel before acting.
+      checkRequiredSections(contract, 'EXPERIENCE-CONTRACT.md', [
+        '## 0. Choice Motivation & Pre-Action Feelings'
+      ], errors, 200);
+      const s0 = getSectionSlice(contract, '## 0.') || '';
+      if (s0 && (!/substitute/i.test(s0) || !/feeling/i.test(s0) || !/killed by|anti-signal/i.test(s0))) {
+        errors.push('EXPERIENCE-CONTRACT.md §0 must name the nearest substitute, rank the pre-action feelings, and give each feeling its anti-signal ("killed by").');
+      }
+      if (s0 && (!/Inner Emotional Landscape/i.test(s0) || !/Emotional Investment/i.test(s0))) {
+        errors.push('EXPERIENCE-CONTRACT.md §0 must include the "Inner Emotional Landscape" (the buyer\'s inner monologue in their own words, with sources) and the "Emotional Investment Opening" (how the opening invests them before proof, price or process). See reference/step-2-psychology-ia.md §0.2 and §0.7.');
+      }
+      const tp = readFileIfExists(path.join(dDir, 'TYPE-PROFILE.md'));
+      if (!tp) errors.push('Missing uwg-docs/TYPE-PROFILE.md: measure what this business type\'s top results share before designing the IA (reference/step-1-discovery.md §1b).');
+      else checkRequiredSections(tp, 'TYPE-PROFILE.md', ['## 2. Structure', '## 3. Design prototype'], errors, 80);
+      const rq = readFileIfExists(path.join(dDir, 'REQUIREMENTS.md'));
+      if (!rq) errors.push('Missing uwg-docs/REQUIREMENTS.md: turn the research into numbered, testable requirements (reference/step-2-psychology-ia.md §3b).');
+      else if (!/^\|\s*R?\d+\s*\|/m.test(rq)) errors.push('REQUIREMENTS.md has no numbered requirement rows (each with a source, a location and a test).');
+      if (s0 && !/Quality Prototype/i.test(s0)) {
+        errors.push('EXPERIENCE-CONTRACT.md §0 must include a "Quality Prototype": how this buyer judges quality from appearance, and what a quality provider of this type looks like in their mind, measured from the top results they actually see (see reference/step-2-psychology-ia.md §0.5).');
+      }
+      checkRequiredSections(contract, 'EXPERIENCE-CONTRACT.md', [
+        '## 1. Route Topology & Persuasion vs. Reference Split',
+        '## 2. Conversion Mechanics & Behavioral Hypotheses',
+        '## 3. Conversion-Action Blueprint'
+      ], errors);
+      const s2 = getSectionSlice(contract, '## 2.') || '';
+      if (!/Removal Criterion/i.test(s2) || !/Direct Path Preserved/i.test(s2)) {
+        errors.push('EXPERIENCE-CONTRACT.md §2 must include both "Removal Criterion" and "Direct Path Preserved".');
+      }
+      const s1to3 = [0, 1, 2, 3].map((n) => getSectionSlice(contract, `## ${n}.`) || '').join('\n');
+      const ph = findPlaceholderTokens(s1to3);
+      if (ph.length) errors.push(`EXPERIENCE-CONTRACT.md §1–§3 contains unfilled placeholders: ${ph.join(', ')}`);
+    }
+  } else if (slug === 'copy-narrative') {
+    if (!contract) {
+      errors.push('Missing uwg-docs/EXPERIENCE-CONTRACT.md');
+    } else {
+      checkRequiredSections(contract, 'EXPERIENCE-CONTRACT.md', [
+        '## 4. Brand Narrative, Voice & Real Copy',
+        '## 5. Bilingual / Register Rules'
+      ], errors);
+      const s4to5 = [4, 5].map((n) => getSectionSlice(contract, `## ${n}.`) || '').join('\n');
+      const ph = findPlaceholderTokens(s4to5);
+      if (ph.length) errors.push(`EXPERIENCE-CONTRACT.md §4–§5 contains unfilled placeholders: ${ph.join(', ')}`);
+    }
+  } else if (slug === 'brand-kits') {
+    // Step 4: Visual Brand Identity & Brand Kits (BEFORE any page layout/comps)
+    const brandKitDoc = readFileIfExists(path.join(dDir, 'BRAND-KIT.md'));
+    if (!brandKitDoc) {
+      pending.push('Missing uwg-docs/BRAND-KIT.md: after the owner chooses, write the chosen kit there (reference/templates.md Artifact 3).');
+    } else {
+      checkRequiredSections(brandKitDoc, 'BRAND-KIT.md', [
+        '## 1. Selected Direction & Demographic Calibration',
+        '## 2. Wordmark, Monogram & Usage Rules',
+        '## 3. Proportional Color System',
+        '## 4. Typography',
+        '## 5. Photography Physics'
+      ], errors);
+      const ph = findPlaceholderTokens(brandKitDoc);
+      if (ph.length) errors.push(`BRAND-KIT.md contains unfilled placeholders: ${ph.join(', ')}`);
+      const bk1 = getSectionSlice(brandKitDoc, '## 1.') || '';
+      if (!/Feeling Rationale/i.test(bk1)) {
+        errors.push('BRAND-KIT.md §1 must include a "Feeling Rationale" tying each major token to the pre-action feelings in EXPERIENCE-CONTRACT.md §0.');
+      }
+      if (!/prototype/i.test(bk1)) {
+        errors.push('BRAND-KIT.md §1 must cite Quality Prototype evidence for its major tokens (fit before beauty; see reference/step-4-brand-kits.md §0.2).');
+      }
+    }
+
+    checkKits(dir, errors, warnings);
+  } else if (slug === 'page-comps') {
+    // Step 5: Page Comps & Art Direction (built strictly from locked BRAND-KIT.md)
+    if (!readFileIfExists(path.join(dDir, 'BRAND-KIT.md'))) {
+      errors.push('Missing uwg-docs/BRAND-KIT.md — choose a brand kit (Step 4) before the website (Step 5).');
+    }
+    if (!contract) {
+      errors.push('Missing uwg-docs/EXPERIENCE-CONTRACT.md');
+    } else {
+      checkRequiredSections(contract, 'EXPERIENCE-CONTRACT.md', [
+        '## 6. Visual Direction, Comp Approval & Media Lock'
+      ], pending, 80);
+      const s6 = getSectionSlice(contract, '## 6.') || '';
+      if (!/mobile|390/i.test(s6)) {
+        pending.push('EXPERIENCE-CONTRACT.md §6 must explicitly document mobile (`390×720`) composition review.');
+      }
+      const ph = findPlaceholderTokens(s6);
+      if (ph.length) pending.push(`EXPERIENCE-CONTRACT.md §6 contains unfilled placeholders: ${ph.join(', ')}`);
+    }
+
+    checkComps(dir, state, errors, warnings);
+    if (brief) auditClaimsLedger(brief, errors, warnings, false);
+  } else if (slug === 'design-system') {
+    checkDesignSystem(dir, state, errors, warnings);
+  } else if (slug === 'build-plumbing') {
+    auditBuiltSite(dir, state, brief, errors, warnings);
+    buildGates(dir, state, errors, warnings);
+    checkSchemaVertical(dir, state, errors, warnings); // G12: the build packet loads only its vertical
+    const built = findFiles(buildRoot(dir, state), /\.html$/i, 6).filter((f) => !/uwg-docs/.test(f) && !/node_modules/.test(f));
+    const target = buildRoot(dir, state); const framework = frameworkPages(target, built); const ours = built.filter((f) => !framework.has(f)); // a page the framework wrote is not the project's work
+    const bl = lintFiles(dir, ours, { root: target }); errors.push(...bl.errors); warnings.push(...bl.warnings);
+  } else if (slug === 'polish-launch') {
+    // Re-run the build step's SSR/schema/claims checks so polish cannot silently break the site
+    auditBuiltSite(dir, state, brief, errors, warnings);
+    buildGates(dir, state, errors, warnings);
+
+    const release = readFileIfExists(releasePath);
+    if (!release) {
+      errors.push('Missing uwg-docs/RELEASE-RECORD.md');
+    } else {
+      checkRequiredSections(release, 'RELEASE-RECORD.md', [
+        '## 1. Automated Safety Floors',
+        '## 2. Observable Conversion & Device Proof',
+        '## 3. Busy-Screen, Demographic, CRO & Studio Critique',
+        '## 4. Post-Launch Measurement & Experimentation Loop'
+      ], errors);
+      if (/\[ \]/.test(release)) errors.push('RELEASE-RECORD.md still has unchecked safety floor boxes (`[ ]`).');
+      const ph = findPlaceholderTokens(release);
+      if (ph.length) errors.push(`RELEASE-RECORD.md contains unfilled placeholders: ${ph.join(', ')}`);
+      if (!/20\d{2}-\d{2}-\d{2}/.test(getSectionSlice(release, '## 4.') || '')) {
+        errors.push('RELEASE-RECORD.md §4 must specify an ISO YYYY-MM-DD First Review Date.');
+      }
+      if (!/cloudflare|robots\.txt/i.test(release)) {
+        errors.push('RELEASE-RECORD.md must record robots.txt / Cloudflare AI Crawl Control verification.');
+      }
+    }
+
+    const designDoc = readFileIfExists(path.join(dir, 'DESIGN.md'));
+    checkBrandColorsInDesign(dir, state, designTokens(designDoc), errors, warnings); // G2: polish must not drift the system off the kit
+    if (!designDoc || designDoc.replace(/\s+/g, '').length < 100) {
+      errors.push(`Missing or stubbed DESIGN.md (run impeccable document in Step ${stepBySlug('design-system').num} to record the finished visual system).`);
+    }
+
+    // Verify ≥2 real rendered screenshots exist on disk
+    const renderDirs = [path.join(dDir, 'renders'), path.join(dDir, 'captures')];
+    let validRenders = 0;
+    for (const rd of renderDirs) {
+      if (!fs.existsSync(rd)) continue;
+      for (const f of fs.readdirSync(rd)) {
+        if (/\.(png|jpg|jpeg|webp)$/i.test(f) && isRealRasterImage(path.join(rd, f), 15000).ok) validRenders++;
+      }
+    }
+    if (validRenders < 2) {
+      errors.push(`Render proof failed: found ${validRenders} valid screenshot(s) ≥15KB in uwg-docs/renders/ (need ≥2: desktop + mobile).`);
+    }
+  }
+
+  return { errors, warnings, pending };
+}
+
+// Impeccable, the design skill UWG hands visual craft to, is installed on its own: beside this skill, or in a tool's skills folder in the project or the home folder. A tool may also hold it as a plugin, which cannot be seen here, so this only informs.
+function findImpeccable(dir) {
+  const at = [path.dirname(SKILL_DIR), ...[dir, require('os').homedir()].flatMap((r) => { try { return fs.readdirSync(r).filter((n) => /^\.[a-z]/.test(n)).map((n) => path.join(r, n, 'skills')); } catch { return []; } })];
+  return at.map((d) => path.join(d, 'impeccable')).find((d) => fs.existsSync(path.join(d, 'SKILL.md')));
+}
+const NO_IMPECCABLE = 'Impeccable, the design skill UWG relies on for visual craft, was not found. Install it with `npx impeccable install` (https://github.com/pbakaus/impeccable), then reload your tool. UWG still works without it: skip each `impeccable` command and file, design from the playbook and the pattern slices, and write DESIGN.md by hand (reference/step-6-design-system.md §2). Tell the owner which way you went; expect plainer design without it.';
+
+// Korean, Chinese and Japanese type rules load only where they fit: archetype 1, or Step 3 copy in one of those scripts
+const eastAsian = (dir, state) => /1/.test(state.archetype || '') || /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(readFileIfExists(path.join(docsDir(dir), 'EXPERIENCE-CONTRACT.md')) || '');
+
+function printStatus(dir, state) {
+  const step = stepBySlug(state.currentStep);
+  const approval = state.approvals && state.approvals[step.slug];
+  console.log(`\nUWG Project: ${dir}`);
+  console.log(`Mode:        ${state.autoMode ? `Autonomous Studio (--auto; mechanical gates enforced, human sign-off at Step ${STEPS.length})` : 'Interactive (STOP & CONFIRM at gated steps)'}`);
+  console.log(state.archetype ? `Archetype:   ${state.archetype} — ${String(state.archetype).split('+').map((a) => ARCHETYPES[a] || 'Custom').join(' + ')}` : 'Archetype:   not set yet; after discovery run `uwg set-archetype <dir> <1|2|3|4>`');
+  if (state.buildTarget) console.log(`Build Dir:   ${state.buildTarget}`);
+  const impeccable = findImpeccable(dir); console.log(impeccable ? `Impeccable:  ${impeccable}` : `NOTE:        ${NO_IMPECCABLE}`);
+  console.log(`Status:      ${state.completed ? 'COMPLETE (Launched)' : `Step ${step.num} of ${STEPS.length} — ${step.name}`}`);
+  if (!state.completed) {
+    console.log(`Playbook:    ${path.join(SKILL_DIR, step.playbook)}`);
+    console.log('Load ONLY these pattern slices (never all 5 files):');
+    for (const s of step.patternSlices(state.archetype, eastAsian(dir, state))) console.log(`  - ${s}`);
+    console.log(`Goal:        ${step.desc}`);
+    let gateMsg = 'Auto-verify';
+    if (step.needsApproval) {
+      if (approval) gateMsg = `APPROVED (${approval.note})`;
+      else if (state.autoMode && step.num < STEPS.length && ownerChooses(dir, step.slug)) gateMsg = `PENDING: ${ownerChooses(dir, step.slug)}. \`uwg approve\` is required even in --auto mode`;
+      else if (state.autoMode && step.num < STEPS.length) gateMsg = `AUTO-ADVANCE on check pass (final human review at Step ${STEPS.length})`;
+      else gateMsg = 'PENDING — STOP & CONFIRM with user before advancing';
+    }
+    console.log(`Gate:        ${gateMsg}`);
+  }
+  console.log('');
+}
+
+const [, , cmd, rawDir, ...rest] = process.argv;
+const dir = path.resolve(rawDir || process.cwd());
+
+if (!cmd || cmd === '-h' || cmd === '--help') {
+  console.log(`Usage:
+  uwg start <project-dir> [--archetype <1|2|3|4|1+4…>] [--target <subdir>] [--auto] [--restart]
+      --restart: begin again at Step 1 on a project that has a state; its approvals are dropped
+  uwg status <project-dir>
+  uwg set-target <project-dir> <subdir>
+  uwg set-archetype <project-dir> <1|2|3|4>
+  uwg check <project-dir>
+  uwg approve <project-dir> --note "<user confirmation summary>"
+  uwg advance <project-dir>
+  uwg reopen <project-dir> --step <n|slug> --reason "<the user's words>"
+  uwg brief <project-dir> --task <task.md> [--out <packet.md>] [--step <n|slug>] [--role <design|code|critique|images only>]
+  uwg capture <project-dir> <uwg-docs/brand-kits/brand-kit-x.html | uwg-docs/comps/<page>.html | uwg-docs/design-system/index.html | built page> ...
+      takes a desktop (1440) and a phone (390) screenshot of each and shows them all on uwg-docs/review-<step>.html; name every design the owner should compare in one command
+  uwg lint <project-dir> [file.html ...] [--static] [--site] [--kit]
+      --kit:  the files are Step 4 kit boards: bans and phrases only (fonts read from CSS), no site records, word budget or tel: rules
+      --site: the files are the whole site; every SOURCE-DATA.json list must appear in full (errors, not warnings),
+              on its "page" when the list names one
+
+Archetype may be a hybrid, e.g. --archetype 1+4. See reference/studio-mode.md for multi-model rounds.`);
+  process.exit(0);
+}
+
+if (cmd === 'start') {
+  const targetIdx = rest.indexOf('--target');
+  const archIdx = rest.indexOf('--archetype');
+  const buildTarget = targetIdx !== -1 ? rest[targetIdx + 1] : null;
+  const archetype = archIdx !== -1 ? rest[archIdx + 1] : null;
+  const autoMode = rest.includes('--auto');
+  if (fs.existsSync(statePath(dir)) && !rest.includes('--restart')) { console.error(`BLOCKED: ${statePath(dir)} exists, and starting again would drop its step and every approval. Continue with "uwg status", go back with "uwg reopen", or, when the owner wants a fresh start, add --restart.`); process.exit(2); }
+  const state = {
+    version: 4,
+    startedAt: new Date().toISOString(),
+    currentStep: STEPS[0].slug,
+    completed: false,
+    autoMode,
+    archetype,
+    buildTarget,
+    skillVersion: (readFileIfExists(path.join(SKILL_DIR, 'VERSION')) || 'unknown').trim(),
+    approvals: {}
+  };
+  fs.mkdirSync(docsDir(dir), { recursive: true });
+  writeState(dir, state);
+  console.log(`Initialized UWG v4 state machine at Step 1 (docs in ${docsDir(dir)}).`);
+  { const r = rolesLine(readFileIfExists(rulesPath(dir))); console.log(r ? `Roles:       ${r.raw}` : ROLES_REMINDER); }
+  printStatus(dir, state);
+  process.exit(0);
+}
+
+const state = readState(dir);
+
+if (cmd === 'status') {
+  const sv = (readFileIfExists(path.join(SKILL_DIR, 'VERSION')) || 'unknown').trim();
+  if (state.skillVersion && state.skillVersion !== sv) console.log(`NOTE:  The skill changed since this run started (${state.skillVersion} → ${sv}); see CHANGELOG.md. New gates apply from the current step on.`);
+  { const r = rolesLine(readFileIfExists(rulesPath(dir))); console.log(r ? `Roles:       ${r.raw}` : ROLES_REMINDER); }
+  printStatus(dir, state);
+  process.exit(0);
+}
+
+if (cmd === 'set-target') {
+  const target = rest[0];
+  if (!target) { console.error('Usage: uwg set-target <project-dir> <subdir>'); process.exit(2); }
+  state.buildTarget = target;
+  writeState(dir, state);
+  console.log(`Updated buildTarget to: ${target}`);
+  process.exit(0);
+}
+
+if (cmd === 'set-archetype') {
+  const arch = rest[0];
+  if (!arch || !String(arch).split('+').every((a) => ARCHETYPES[a])) { console.error('Usage: uwg set-archetype <project-dir> <1|2|3|4|1+4…>'); process.exit(2); }
+  state.archetype = arch;
+  writeState(dir, state);
+  console.log(`Updated archetype to ${arch}: ${String(arch).split('+').map((a) => ARCHETYPES[a]).join(' + ')}`);
+  process.exit(0);
+}
+
+if (cmd === 'check') {
+  const { errors, warnings, pending } = checkStep(dir, state.currentStep, state);
+  for (const w of warnings) console.log(`WARN:  ${w}`);
+  if (errors.length > 0) {
+    for (const e of errors) console.error(`FAIL:  ${e}`);
+    process.exit(2);
+  }
+  const { num } = stepBySlug(state.currentStep);
+  if (pending.length) console.log(`PASS:  Step ${num}: ${state.currentStep === 'brand-kits' ? "brand kits ready, waiting for the owner's choice" : "website ready, waiting for the owner's approval"}. Record it before \`uwg approve\`: ${pending.join(' ')}`);
+  else console.log(`PASS:  Step ${num} mechanical checks passed.`);
+  process.exit(0);
+}
+
+if (cmd === 'approve') {
+  const noteIdx = rest.indexOf('--note');
+  const note = noteIdx !== -1 ? rest[noteIdx + 1] : '';
+  if (!note) {
+    console.error('ERROR: Provide explicit confirmation summary: uwg approve <dir> --note "<summary>"');
+    process.exit(2);
+  }
+  const step = stepBySlug(state.currentStep);
+  const { errors, warnings, pending } = checkStep(dir, state.currentStep, state); errors.push(...pending);
+  if (!errors.length) errors.push(...renewKitApproval(dir, state, note));
+  for (const w of warnings) console.log(`WARN:  ${w}`);
+  if (errors.length > 0) {
+    console.error(`BLOCKED: Cannot approve Step ${step.num} while mechanical checks fail:`);
+    for (const e of errors) console.error(`  - ${e}`);
+    process.exit(2);
+  }
+  state.approvals = state.approvals || {};
+  state.approvals[step.slug] = {
+    approvedAt: new Date().toISOString(),
+    note,
+    hashes: computeStepHashes(dir, step)
+  };
+  writeState(dir, state);
+  console.log(`Recorded hash-bound human approval for Step ${step.num}: ${note}`);
+  process.exit(0);
+}
+
+if (cmd === 'advance') {
+  if (state.completed) { console.log(`Project already completed all ${STEPS.length} UWG steps.`); process.exit(0); }
+  if (rest.includes('--auto')) {
+    console.error('ERROR: --auto cannot override an interactive session at advance time. Set --auto only at `uwg start`.');
+    process.exit(2);
+  }
+  const step = stepBySlug(state.currentStep);
+  const { errors, warnings, pending } = checkStep(dir, state.currentStep, state); errors.push(...pending);
+  for (const w of warnings) console.log(`WARN:  ${w}`);
+  if (errors.length > 0) {
+    console.error(`\nBLOCKED: Cannot advance past Step ${step.num} (${step.name}):`);
+    for (const e of errors) console.error(`  - ${e}`);
+    process.exit(2);
+  }
+  if (step.needsApproval) {
+    const approval = state.approvals && state.approvals[step.slug];
+    if (!approval) {
+      if (state.autoMode && step.num < STEPS.length && !ownerChooses(dir, step.slug)) {
+        const kit = renewKitApproval(dir, state, 'autonomous pass'); if (kit.length) { for (const e of kit) console.error(`BLOCKED: ${e}`); process.exit(2); }
+        state.approvals = state.approvals || {};
+        state.approvals[step.slug] = {
+          approvedAt: new Date().toISOString(),
+          note: 'Autonomous studio pass (mechanical checks verified)',
+          hashes: computeStepHashes(dir, step)
+        };
+      } else {
+        console.error(`\nBLOCKED: Step ${step.num} (${step.name}) requires explicit human confirmation${state.autoMode && ownerChooses(dir, step.slug) ? ` (${ownerChooses(dir, step.slug)}, even in --auto mode)` : ''}.`);
+        console.error(`Present the artifact to the user, then run:\n  uwg approve "${dir}" --note "<user's decision>"`);
+        process.exit(2);
+      }
+    } else {
+      const drifted = approvalDrift(dir, step, approval);
+      if (drifted.length > 0) {
+        console.error(`\nBLOCKED: Approved artifact(s) changed after approval (${drifted.join(', ')}). Re-confirm and run uwg approve again.`);
+        process.exit(2);
+      }
+    }
+  }
+  if (step.num === STEPS.length) {
+    state.completed = true;
+    state.completedAt = new Date().toISOString();
+    writeState(dir, state);
+    console.log(`\nCOMPLETE: All ${STEPS.length} UWG steps mechanically verified and closed.`);
+    process.exit(0);
+  }
+  state.currentStep = STEPS[step.num].slug;
+  writeState(dir, state);
+  console.log(`\nADVANCED to Step ${step.num + 1}.`);
+  printStatus(dir, state);
+  process.exit(0);
+}
+
+if (cmd === 'reopen') {
+  const si = rest.indexOf('--step'); const ri = rest.indexOf('--reason');
+  const target = si !== -1 ? resolveStep(rest[si + 1]) : null; const reason = ri !== -1 ? rest[ri + 1] : '';
+  if (!target || isBefore(state.currentStep, target.slug) || !reason) {
+    console.error('Usage: uwg reopen <dir> --step <n or slug, at or before the current step> --reason "<the user\'s words asking to rethink>"'); process.exit(2);
+  }
+  state.reopenHistory = state.reopenHistory || [];
+  const superseded = {};
+  for (const k of Object.keys(state.approvals || {})) if (atOrAfter(k, target.slug)) { superseded[k] = state.approvals[k]; delete state.approvals[k]; }
+  const from = stepBySlug(state.currentStep);
+  state.reopenHistory.push({ at: new Date().toISOString(), from: from.slug, to: target.slug, reason, supersededApprovals: superseded });
+  state.currentStep = target.slug; state.completed = false;
+  writeState(dir, state);
+  console.log(`REOPENED at Step ${target.num} (was ${from.num}). Approvals for Steps ≥${target.num} moved to reopenHistory.`);
+  console.log('Record the reopening and its reason in PROJECT-RULES.md §6 (Decisions in Force).');
+  printStatus(dir, state);
+  process.exit(0);
+}
+
+// What designers read in Impeccable before any UI, by step
+const LOAD_FIRST = {
+  'brand-kits': '`impeccable/reference/new-work-world.md` (steps 1-3 only)',
+  'page-comps': '`impeccable/reference/mode-persuade.md`',
+  'design-system': '`impeccable/reference/extract.md` (what repeats with the same intent becomes a component), `impeccable/reference/document.md` (scan mode over the approved comps and the locked kit board writes DESIGN.md)'
+};
+// The approved board only (BRAND-KIT §1 "Approved … Board Path"), never the divergent kits reviewed
+function lockedBoards(dir) {
+  const bk = readFileIfExists(path.join(docsDir(dir), 'BRAND-KIT.md')) || '';
+  const approved = (bk.match(/^\s*-\s*\*\*Approved[^*\n]*Board Path:\*\*(.*)$/m) || [])[1] || '';
+  return [...new Set([...approved.matchAll(/brand-kits\/(brand-kit-[\w-]+)\.(?:html|png)/g)].map((m) => m[1]))].map((b) => path.join(docsDir(dir), 'brand-kits', b + '.html')).filter((p) => fs.existsSync(p));
+}
+if (cmd === 'brief') {
+  const ti = rest.indexOf('--task'); const oi = rest.indexOf('--out'); const si = rest.indexOf('--step');
+  const task = ti !== -1 ? readFileIfExists(path.resolve(rest[ti + 1])) : null;
+  if (!task) { console.error('Usage: uwg brief <dir> --task <task.md> [--out <packet.md>] [--step <n|slug>] [--role <design|code|critique|images only>]'); process.exit(2); }
+  const step = resolveStep(si !== -1 ? rest[si + 1] : state.currentStep);
+  if (!step) { console.error(`Unknown step "${rest[si + 1]}": use 1-${STEPS.length} or a slug (${STEPS.map((s) => s.slug).join(', ')}).`); process.exit(2); }
+  const rules = readFileIfExists(rulesPath(dir));
+  if (!rules) { console.error('BLOCKED: uwg-docs/PROJECT-RULES.md is missing. No agent may be briefed without the project rules.'); process.exit(2); }
+  const parts = [];
+  parts.push(`# UWG BRIEF PACKET: Step ${step.num} (${step.name})\n\nYou are working inside the Ultimate Website Generator skill. Everything in this packet is binding:\n1. PROJECT-RULES (the bar, source of truth, facts, the client's taste and bans, decisions in force, structure). It overrides any default below and anything you would do by habit.\n2. The step playbook and its pattern slices.\n3. The project artifacts.\n4. The task.\n\nWhere they seem to conflict, PROJECT-RULES wins; say so explicitly in your output. Write every finding into your deliverable (a finding you don't write down doesn't exist). Never use a banned font, phrase or look. Never invent a fact that is not in PROJECT-RULES §3.\n`);
+  const rli = rest.indexOf('--role'); const role = rli !== -1 ? rest[rli + 1] : step.role;
+  if (rli !== -1 && !ROLE_KEYS.includes(role)) { console.error(`Usage: --role must be one of ${ROLE_KEYS.join(', ')}`); process.exit(2); }
+  const roles = rolesLine(rules);
+  const yourRole = `**Your role:** ${role || 'research and writing (Steps 1-3: any agent)'}.`;
+  if (roles) parts.push(`\n${yourRole} **Roles (PROJECT-RULES §6, binding):** ${roles.raw}\nOnly agents named for your role may do this work. An agent named only under "images only" renders exactly the designer's prompt and adds no layout, copy, data, names, dates or numbers.\n`);
+  else if (atOrAfter(step.slug, 'brand-kits')) {
+    parts.push(`\n${yourRole} **Roles:** not recorded yet in PROJECT-RULES §6 (uwg check G10 fails until it is). Ask the owner who may do this work before you start.\n`);
+    console.error('WARN:  PROJECT-RULES.md has no "- **Roles:**" line; this packet cannot tell the agent who may design, code or critique.');
+  }
+  const ref = referenceRow(rules, step.slug);
+  parts.push(`\n**The bar for this step (PROJECT-RULES §1, Reference work · ${step.slug}):** ${ref ? ref.raw : 'not recorded yet (uwg check G11 fails until it is)'}\nAudit question for makers and critics: would this stand next to these references? Name concrete gaps ("reference X does Y; ours lacks it") under Design, Usability, Creativity, Content and, for built work, Semantics/SEO, Animations/Transitions, Accessibility, WPO, Responsive Design, Markup/Meta-data. Passing \`uwg check\` is the floor, not the finish. No scores or rankings when the owner chooses.\n`);
+  const cite = CHOICE_ROUNDS[step.slug] ? ' Every date, number and title you show cites a primary source line from PROJECT-RULES §3 (owner\'s words, price list, official record, primary document); research notes are never sources, and nothing is invented to fill a layout.' : '';
+  if (LOAD_FIRST[step.slug]) parts.push(`\n**Designers load Impeccable first:** run \`impeccable context\`, then read ${LOAD_FIRST[step.slug]} and \`impeccable/reference/craft-floor.md\` before any UI. Skip the rest of Impeccable's process; where it and UWG differ, UWG wins.${cite}\n`);
+  if (atOrAfter(step.slug, 'brand-kits') && !findImpeccable(dir)) parts.push(`\n**If your tool has no Impeccable skill:** ${NO_IMPECCABLE}\n`);
+  parts.push('\n---\n# 1. PROJECT-RULES.md\n' + rules);
+  parts.push(`\n---\n# 2. Step ${step.num} playbook\n` + (readFileIfExists(path.join(SKILL_DIR, step.playbook)) || ''));
+  if (step.slug === 'page-comps' || step.slug === 'design-system') {
+    const rel = (p) => `\`${path.relative(dir, p)}\``; const boards = lockedBoards(dir);
+    if (!boards.length) console.error('WARN:  BRAND-KIT.md §1 "Approved Brand Kit Name & Board Path" names no existing board HTML; the packet cannot point designers to the locked board.');
+    if (step.slug === 'design-system') parts.push(`\n**Build the system from the approved comps** (in ${dir}): ${compPages(dir).map(rel).join(', ') || 'none found, so Step 5 must be approved first'}; locked kit board: ${boards.map(rel).join(', ') || 'none found'}. Extract only what repeats with the same intent; every comp page maps to a template (DESIGN-SYSTEM §6).\n`);
+    else if (boards.length) parts.push(`\n**Build from the locked kit board:** open ${boards.map((p) => `${rel(p)} (in ${dir})`).join(', ')} and reuse its CSS custom properties, type, signature move and motion code. BRAND-KIT.md is the contract; the board is the working source. When the website shows that the kit is hard to use, change the kit and its board too: it is final only when the website is approved.\n`);
+  }
+  if (step.slug === 'build-plumbing') parts.push('\n**Build from the inventory:** implement DESIGN-SYSTEM.md level by level (tokens, atoms, molecules, organisms, templates, pages), each at its §8 path with its catalog entry, then run the `check:` command from PROJECT-RULES §5 in full.\n');
+  if (CHOICE_ROUNDS[step.slug]) {
+    const sm = readFileIfExists(path.join(SKILL_DIR, 'reference', 'studio-mode.md')) || '';
+    const a = sm.indexOf('### Kit and comp rounds'); const b = sm.indexOf('### Design rounds D1');
+    if (a !== -1) parts.push('\n---\n# 2a. Studio rounds for this step (reference/studio-mode.md; binding for designers and critics)\n' + sm.slice(a, b === -1 ? undefined : b));
+  }
+  parts.push('\n---\n# 2b. Pattern slices for this step\n' + step.patternSlices(state.archetype, eastAsian(dir, state)).map((sp) => extractSlice(sp, state.archetype, parseBans(rules).schemaVertical)).join('\n'));
+  // the build standard, for makers (Steps 6-7) and critics (Step 8); before the artifacts, so the 285-line law counts it
+  if (atOrAfter(step.slug, 'design-system')) parts.push('\n---\n# 2c. Build standards (reference/build-standards.md; binding)\n' + (readFileIfExists(path.join(SKILL_DIR, 'reference', 'build-standards.md')) || ''));
+  // documents only: approval hashes also cover boards and comps, which must never travel in a brief (they would anchor the designers)
+  const art = new Set(step.artifacts(dir).filter((p) => /\.md$/i.test(p)));
+  for (const extra of ['BUSINESS-BRIEF.md', 'EXPERIENCE-CONTRACT.md', 'BRAND-KIT.md', 'REQUIREMENTS.md', 'TYPE-PROFILE.md']) {
+    const p = path.join(docsDir(dir), extra); if (atOrAfter(step.slug, 'psychology-ia') && fs.existsSync(p)) art.add(p);
+  }
+  if (atOrAfter(step.slug, 'build-plumbing')) for (const p of [path.join(docsDir(dir), 'DESIGN-SYSTEM.md'), path.join(dir, 'DESIGN.md')]) art.add(p); // a missing file is skipped below
+  for (const p of art) {
+    const c = readFileIfExists(p); if (!c) continue;
+    parts.push(`\n---\n# 3. Artifact: ${path.relative(dir, p)}\n` + c);
+  }
+  // Source records and real assets travel with every brief (a designer can't keep what it never received).
+  const sdRaw = readFileIfExists(path.join(docsDir(dir), 'SOURCE-DATA.json'));
+  if (sdRaw) {
+    let sd = {}; try { sd = JSON.parse(sdRaw); } catch {}
+    const lines = [];
+    for (const a of sd.assets || []) lines.push(`- \`${path.join('uwg-docs', a.path)}\`: ${a.what}. Rights: ${a.rights}. Use: ${a.use}.`);
+    const sdHead = step.slug === 'brand-kits'
+      ? '\n---\n# 3b. SOURCE-DATA.json (reference only at Step 4)\nBrand kits do not carry these records; use them only so the copy and facts on a kit are real. They must reach the website in full at Step 5, each on its routed page.\n'
+      : '\n---\n# 3b. SOURCE-DATA.json (binding: every source record, item for item)\nEvery list below must appear on the site in full, in the language given, on the page its "page" names. `uwg lint <dir> <every page> --site` fails on any missing item. Shorten persuasion copy, never these records; condense them by layout (tabs, stacked rows, disclosure that is open by default for decision content).\n';
+    parts.push(sdHead + (lines.length ? '\n**Real assets you must place (confirmed rights):**\n' + lines.join('\n') + '\n' : '') + '\n```json\n' + sdRaw + '\n```\n');
+  }
+  if (atOrAfter(step.slug, 'page-comps') && isBefore(state.currentStep, step.slug)) parts.push(`\n> NOTE: the project state is at Step ${stepBySlug(state.currentStep).num}; this Step ${step.num} round is not gated by \`uwg check\`. Run \`uwg lint\` yourself before you finish.\n`);
+  parts.push('\n---\n# 4. TASK\n' + task);
+  const cli = `node ${path.join(SKILL_DIR, 'scripts', 'uwg')}`; const specimen = 'uwg-docs/design-system/index.html';
+  const finish = {
+    'brand-kits': `run \`${cli} lint ${dir} <your brand-kit-*.html> --kit\` and fix every FAIL, then take fresh screenshots of your boards with \`uwg capture\`. Report the final lint output in your answer.`,
+    'design-system': `run \`${cli} lint ${dir} ${path.join(dir, specimen)} --kit\` and fix every FAIL, then \`${cli} capture ${dir} ${path.join(dir, specimen)}\`, then \`${cli} check ${dir}\`. Report the final output in your answer.`,
+    'build-plumbing': `run the PROJECT-RULES \`check:\` command in full, then \`${cli} check ${dir}\`. A slice passing while the full check fails is not done. Report the final output in your answer.`,
+    'polish-launch': `run \`${cli} check ${dir}\` and report its final output. Report findings as numbered items, each citing a build-standards item or a reference from the bar above.`
+  }[step.slug] || `run \`${cli} lint ${dir} <every page you built> --site\` and fix every FAIL. Report the final lint output in your answer. If you cannot run commands, list each SOURCE-DATA.json list and where it appears.`;
+  parts.push(`\n---\n# 5. Before you finish\nIf you can run commands, ${finish}\n`);
+  const packet = parts.join('\n');
+  const out = oi !== -1 ? path.resolve(rest[oi + 1]) : path.join(docsDir(dir), 'briefs', `${step.slug}-${Date.now()}.md`);
+  fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, packet);
+  console.log(`Brief packet written: ${out} (${Math.round(packet.length / 1024)} KB). Hand THIS file to every agent or model for this round.`);
+  process.exit(0);
+}
+
+if (cmd === 'capture') {
+  // A design page in uwg-docs (the shared folder of its step, or a designer's own in uwg-docs/studio/) keeps its screenshots beside it; a built page's go to uwg-docs/renders/.
+  const files = rest.filter((a) => !a.startsWith('--')).map((f) => path.resolve(f));
+  if (!files.length) { console.error('Usage: uwg capture <dir> <brand-kits/brand-kit-x.html | comps/<page>.html | design-system/<page>.html | <built page>.html> ...'); process.exit(2); }
+  const fullshot = path.join(SKILL_DIR, 'scripts', 'studio', 'fullshot.mjs'); const root = buildRoot(dir, state); const shown = new Map(); let failed = 0;
+  for (const f of files) {
+    const at = isUnder(f, docsDir(dir)) ? posixRel(docsDir(dir), f).match(/^(?:(brand-kits|comps|design-system)|studio\/(brand-kits|page-comps|design-system)\/[^/]+)\/[^/]+$/) : null;
+    const built = !isUnder(f, docsDir(dir)) && isUnder(f, root) && !['brand-kits', 'comps', 'design-system'].includes(path.basename(path.dirname(f)));
+    if ((!at && !built) || !/\.html$/i.test(f) || !fs.existsSync(f)) { console.error(`FAIL:  ${f}: capture takes an existing .html in uwg-docs/brand-kits/, uwg-docs/comps/, uwg-docs/design-system/ or the build target (${path.relative(dir, root) || '.'}), or in a designer's folder in uwg-docs/studio/.`); failed++; continue; }
+    const step = at ? stepBySlug({ comps: 'page-comps' }[at[1] || at[2]] || at[1] || at[2]) : stepBySlug(state.currentStep === 'polish-launch' ? 'polish-launch' : 'build-plumbing');
+    // built pages are named by their path under the build target, folders joined with "__" (about/index.html -> about__index)
+    const base = (at ? f : path.join(docsDir(dir), 'renders', path.relative(root, f).replace(/[\\/]/g, '__'))).replace(/\.html$/i, '');
+    fs.mkdirSync(path.dirname(base), { recursive: true });
+    const url = builtUrl(at ? dir : root, f, dir); const own = at ? '' : openPage(f, root).own || ''; // a board or comp is served from the project, whose folders it may reach with ../
+    for (const [view, ...size] of [['desktop', '1440', '820', '0', step.slug === 'brand-kits' ? '2' : '1'], ['phone', '390', '720', '1', '2']]) {
+      const out = shotOf(base, view); const r = studioScript(fullshot, [url, out, ...size], 180000, { UWG_SHOT_OPEN: '1', UWG_SHOT_SITE: own });
+      if (r.status !== 0 || !fs.existsSync(out)) { console.error(`FAIL:  ${path.basename(out)}: fullshot failed (${(r.stderr || '').trim().slice(0, 200) || 'no output'}).`); failed++; continue; }
+      const px = imageSize(out); console.log(`CAPTURED: ${path.relative(dir, out)} (${px ? px.width + '×' + px.height : '?'})`);
+    }
+    shown.set(step, [...(shown.get(step) || []), { page: f, base }]);
+  }
+  if (failed) console.error('No review page was written: fix the failures above and run the command again.');
+  else for (const [step, designs] of shown) writeReview(dir, step, designs);
+  process.exit(failed ? 2 : 0);
+}
+
+if (cmd === 'lint') {
+  const flags = new Set(rest.filter((a) => a.startsWith('--')));
+  const files = rest.filter((a) => !a.startsWith('--')).map((f) => path.resolve(f));
+  const targets = files.length ? files : flags.has('--kit') ? kitBoards(dir).map((b) => b.html).filter((f) => fs.existsSync(f)) : designHtmlFiles(dir);
+  if (!targets.length) { console.error(`LINT FAILED: nothing to check; no ${flags.has('--kit') ? 'uwg-docs/brand-kits/brand-kit-*.html' : 'uwg-docs/comps/*.html'}. Name the files.`); process.exit(2); }
+  const target = buildRoot(dir, state); const built = state.buildTarget && targets.every((f) => isUnder(f, target)); // built pages load root-absolute files from the build
+  const { errors, warnings } = lintFiles(dir, targets, { root: built ? target : undefined, static: flags.has('--static') || flags.has('--kit'), site: flags.has('--site'), kit: flags.has('--kit') });
+  if (flags.has('--site') && !built) errors.push(...brokenLinks(dir, targets));
+  for (const w of new Set(warnings)) console.log(`WARN:  ${w}`);
+  for (const e of new Set(errors)) console.error(`FAIL:  ${e}`);
+  console.log(errors.length ? `\nLINT FAILED: ${errors.length} problem(s) in ${targets.length} file(s).` : `\nLINT PASSED: ${targets.length} file(s).`);
+  process.exit(errors.length ? 2 : 0);
+}
+
+console.error(`Unknown command: ${cmd}`);
+process.exit(2);
