@@ -63,6 +63,24 @@ You approve every step except 7, which only has to pass its checks. If you chang
 
 Ask for `--auto` mode if you would rather review once, at the end. Steps 1 to 7 still have to pass their checks.
 
+## Commands
+
+You don't have to learn these. The agent runs them for you. To run one yourself, use `node .agents/skills/ultimate-website-generator/scripts/uwg` in place of `uwg` (the folder can differ by AI tool), and the path of your website's folder in place of `<project>`.
+
+| Command | What it does |
+|---|---|
+| `uwg start <project>` | Starts at step 1. Add `--auto` to review once at the end. |
+| `uwg status <project>` | Shows the current step and what is missing. |
+| `uwg check <project>` | Checks the current step's work. |
+| `uwg approve <project> --note "<what you said>"` | Records your approval. |
+| `uwg advance <project>` | Moves to the next step, if the checks pass and you approved. |
+| `uwg reopen <project> --step <n> --reason "<why>"` | Goes back to an earlier step. |
+| `uwg capture <project> <page.html> ...` | Takes the screenshots and makes the review page. |
+| `uwg lint <project>` | Checks the pages for filler phrases, missing facts and design faults. |
+| `uwg brief <project> --task <task.md>` | Writes the instructions for another agent or model. |
+
+`uwg --help` lists every option.
+
 ## How you review a design
 
 `uwg capture` takes a desktop and a phone screenshot of each design and puts them side by side on one HTML page, with a label that says what you are looking at, a link that opens it in a new tab, and the questions to answer. The page opens in any browser and needs no server. Look at it, then tell the agent in plain words what you think.
