@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><title>A picture made with code</title>
+<!-- Save as snippet.html and open it in a browser. No image, no library: the shape is math, and light is bounced off it until the picture is clean. -->
+<style>body{margin:0;background:#196b47}canvas{display:block;margin:auto;height:100vh}</style><canvas id="c" width="800" height="800"></canvas>
+<script>
+const scene = `#version 300 es
+precision highp float; uniform float frame; uniform vec2 size; out vec4 color; uint s;
+float rnd(){ s=s*747796405u+2891336453u; uint w=((s>>((s>>28u)+4u))^s)*277803737u; return float((w>>22u)^w)/4294967296.; }
+// The shape: how far is point p from the object? Change these lines to change the product.
+float disc(vec3 p,float r,float h,float edge){ vec2 q=abs(vec2(length(p.xz),p.y))-vec2(r,h)+edge; return length(max(q,0.))+min(max(q.x,q.y),0.)-edge; }
+float shape(vec3 p){ float body=max(disc(p,1.5,.35,.14),-disc(p-vec3(0,.4,0),1.12,.2,.02)); return min(body,p.y+.35); }
+// The color at point p: green ground, pink enamel, dark plate, and sand where the plate stands still.
+vec3 paint(vec3 p){ float r=length(p.xz),a=atan(p.z,p.x);
+  if(p.y<-.34) return vec3(.01,.147,.063);
+  if(r>1.11||p.y>.25) return vec3(1,.397,.491);
+  float wave=sin(r*9.)*cos(6.*a)+.5*cos(r*14.); return abs(wave)<.16&&fract(sin(dot(floor(p.xz*110.),vec2(12.9,78.2)))*43758.5)>.35?vec3(1,.8,.62):vec3(.008,.03,.023); }
+vec3 sky(vec3 d){ return vec3(.55)+vec3(9,8.5,8)*smoothstep(.93,.96,dot(d,normalize(vec3(-.6,.75,.3)))); }
+void main(){ s=uint(gl_FragCoord.x)*1973u+uint(gl_FragCoord.y)*9277u+uint(frame)*26699u; rnd();
+  vec2 uv=(gl_FragCoord.xy+vec2(rnd(),rnd())-size*.5)/size.y; vec3 o=vec3(0,5.2,4.4),f=normalize(-o),x=normalize(cross(f,vec3(0,1,0))),d=normalize(f*1.75+x*uv.x+cross(x,f)*uv.y),light=vec3(1),sum=vec3(0);
+  for(int bounce=0;bounce<5;bounce++){ float t=0.,h=1.; for(int i=0;i<120&&t<30.;i++){ h=shape(o+d*t); if(h<.0006) break; t+=h; }
+    if(h>=.0006){ sum=light*(bounce==0?vec3(.6):sky(d)); break; }
+    vec3 p=o+d*t; vec2 e=vec2(.0008,0); vec3 n=normalize(vec3(shape(p+e.xyy)-shape(p-e.xyy),shape(p+e.yxy)-shape(p-e.yxy),shape(p+e.yyx)-shape(p-e.yyx)));
+    if(p.y>-.34&&rnd()<.04+.96*pow(1.-max(dot(-d,n),0.),5.)) d=reflect(d,n);                                  // shine
+    else { light*=paint(p); float z=rnd()*2.-1.,a=rnd()*6.2832; d=normalize(n+vec3(sqrt(1.-z*z)*vec2(cos(a),sin(a)),z)*.999); } // soft light
+    o=p+n*.002; }
+  color=vec4(min(sum,vec3(12)),1); }`;
+const show = `#version 300 es
+precision highp float; uniform sampler2D sum; out vec4 color; void main(){ vec4 t=texelFetch(sum,ivec2(gl_FragCoord.xy),0); vec3 c=t.rgb/t.a*.8; color=vec4(pow(c/(1.+c*.18),vec3(1./2.2)),1); }`;
+const gl = c.getContext('webgl2', { preserveDrawingBuffer: true }); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_float_blend');
+const program = (frag) => { const p = gl.createProgram(); for (const [type, text] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0,1); }'], [gl.FRAGMENT_SHADER, frag]]) { const sh = gl.createShader(type); gl.shaderSource(sh, text); gl.compileShader(sh); gl.attachShader(p, sh); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
+const trace = program(scene), paint = program(show), buffer = gl.createFramebuffer();
+gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, c.width, c.height);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+gl.bindFramebuffer(gl.FRAMEBUFFER, buffer); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0); gl.blendFunc(gl.ONE, gl.ONE);
+let n = 0; (function next() { // each frame adds one more sample per pixel; it stops at 600
+  gl.bindFramebuffer(gl.FRAMEBUFFER, buffer); gl.enable(gl.BLEND); gl.useProgram(trace); gl.uniform1f(gl.getUniformLocation(trace, 'frame'), ++n); gl.uniform2f(gl.getUniformLocation(trace, 'size'), c.width, c.height); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.useProgram(paint); gl.drawArrays(gl.TRIANGLES, 0, 3); document.title = `${n} of 600`; if (n < 600) requestAnimationFrame(next); })();
+</script>

@@ -14,4 +14,18 @@ It chose between three brand kits: [A](https://smlee.github.io/ultimate-website-
 | 4. Brand kits | The three kits above |
 | 5. Website | [Five pages](uwg-docs/comps), and EXPERIENCE-CONTRACT §6 |
 
+## How the pictures were made
+
+With code. No image generator, no stock photos and no 3D program. The instrument is described as math, and a small program bounces light off it in the browser until the picture is clean.
+
+[![A round pink enamel dish with a dark plate and a flower of sand, drawn by the snippet](render/snippet.webp)](https://smlee.github.io/ultimate-website-generator/snippet.html)
+
+[snippet.html](render/snippet.html) is the idea in one short file with no libraries. [Watch it draw](https://smlee.github.io/ultimate-website-generator/snippet.html), or save it and change the `shape` and `paint` lines. It needs a browser with WebGL2 and works best with a graphics card.
+
+The code for the real pictures is in [render](render). From that folder, with Chrome's full path in `UWG_CHROME`:
+
+`node jobs.mjs rhubarb out 256 > jobs.json && node render.mjs jobs.json`
+
+The moving sand is not a picture. [site.js](uwg-docs/comps/site.js) draws it as you play.
+
 The screenshots, the review pages and the raw competitor measurements are left out to keep the download small.

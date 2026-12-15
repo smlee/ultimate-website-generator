@@ -1,0 +1,38 @@
+<!doctype html><meta charset=utf-8><style>@font-face{font-family:P;src:url(PRINTFONT)}</style><canvas id=c></canvas><script>
+const J1=(n,x)=>{let s=0;const N=64;for(let i=0;i<N;i++){const t=Math.PI*(i+.5)/N;s+=Math.cos(n*t-x*Math.sin(t));}return s/N;};
+async function init(src){ window.gl=c.getContext('webgl2',{preserveDrawingBuffer:true}); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); gl.getExtension('EXT_float_blend');
+ const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o;};
+ const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,`#version 300 es
+ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,src));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));window.P=p;return gl.getParameter(gl.VERSION);}
+const tex=(u,s)=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+u);gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,s);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);};
+const rt=(u,w,h)=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+u);gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,w,h);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t;};
+// the legends printed on the enamel
+function print(o){const k=3,W=580*k,H=870*k,v=new OffscreenCanvas(W,H),x=v.getContext('2d');x.scale(k,k);x.fillStyle='#fff';x.strokeStyle='#fff';x.textAlign='center';
+ const lab=['Shape','Tone','Length','Grit','Echo','Speed'];x.font=o.font||'700 17px P';
+ for(let i=0;i<6;i++){const X=290+(i-2.5)*92;x.fillText(lab[i],X,681);}
+ return v;}
+function sandTex(n,kr,m){const S=1024,v=new OffscreenCanvas(S,S),x=v.getContext('2d'),d=x.createImageData(S,S);const N=900,A=new Float32Array(N),B=new Float32Array(N);for(let i=0;i<N;i++){A[i]=J1(n,kr*i/N);B[i]=J1(0,m*i/N);}
+ for(let j=0;j<S;j++)for(let i=0;i<S;i++){const X=(i/S-.5)*2,Y=(j/S-.5)*2,r=Math.hypot(X,Y),a=Math.atan2(Y,X);let q=0;if(r<.97){const I=Math.min(N-1,r*N|0);const f=A[I]*Math.cos(n*a)+.45*B[I];q=Math.exp(-Math.pow(f/.045,2))*(r>.95?0:1)+.012;}const o=(j*S+i)*4;d.data[o]=d.data[o+1]=d.data[o+2]=Math.min(255,q*255);d.data[o+3]=255;}x.putImageData(d,0,0);return v;}
+async function render(o){ await document.fonts.load('700 20px P','Shape').catch(()=>{}); const g=gl,W=o.w,H=o.h,TS=o.tile||200; gl.useProgram(P); const U=n=>gl.getUniformLocation(P,n);
+ const f1=(n,v)=>gl.uniform1f(U(n),v),f3=(n,v)=>gl.uniform3f(U(n),...v);
+ const t0=rt(3,W,H),t1=rt(4,W,H); const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t0,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,t1,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+ gl.clearBufferfv(gl.COLOR,0,[0,0,0,0]);gl.clearBufferfv(gl.COLOR,1,[0,0,0,0]);
+ tex(1,print(o));tex(2,sandTex(...(o.sand||[6,14,9])));const e=new OffscreenCanvas(1,1);e.getContext('2d');tex(0,e);gl.uniform1i(U('uPrint'),1);gl.uniform1i(U('uSand'),2);gl.uniform1i(U('uPrev'),0);
+ gl.uniform2f(U('uRes'),W,H);f3('uCam',o.cam);f3('uTgt',o.tgt);f1('uOrtho',o.ortho||0);f1('uFov',o.fov||.5);f1('uAper',o.aper||0);f1('uFocus',o.focus||10);gl.uniform1i(U('uMode'),o.mode||0);gl.uniform1i(U('uSpp'),o.batch||4);
+ for(const k in o.col)f3(k,o.col[k]);f1('uPress',o.press||0);f1('uLit',o.lit||0);f1('uKnobs',o.knobs===0?0:1);f1('uGlass',o.glass||0);f1('uGrains',o.grains||0);gl.uniform1fv(U('uKnobAng'),o.ang||[0,0,0,0,0,0]);
+ gl.viewport(0,0,W,H);gl.enable(gl.SCISSOR_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);const n=Math.ceil(o.spp/(o.batch||4));let k=0;
+ for(let i=0;i<n;i++)for(let y=0;y<H;y+=TS)for(let x=0;x<W;x+=TS){gl.uniform1i(U('uFrame'),i+1);gl.scissor(x,y,TS,TS);gl.drawArrays(gl.TRIANGLES,0,3);if(++k%24==0){gl.finish();await new Promise(r=>setTimeout(r));}}
+ gl.disable(gl.BLEND);gl.disable(gl.SCISSOR_TEST);const a=new Float32Array(W*H*4),b=new Float32Array(W*H*4);gl.readBuffer(gl.COLOR_ATTACHMENT0);gl.readPixels(0,0,W,H,gl.RGBA,gl.FLOAT,a);gl.readBuffer(gl.COLOR_ATTACHMENT1);gl.readPixels(0,0,W,H,gl.RGBA,gl.FLOAT,b);
+ gl.deleteTexture(t0);gl.deleteTexture(t1);gl.deleteFramebuffer(fb);return out(o,a,b,n*(o.batch||4));}
+const tm=x=>{x*=.86;x=Math.max(0,x);x=x<.6?x:.6+.4*(1-Math.exp(-(x-.6)/.4));return x<=.0031308?12.92*x:1.055*Math.pow(x,1/2.4)-.055;};
+function out(o,a,b,spp){const W=o.w,H=o.h,v=document.createElement('canvas');v.width=W;v.height=H;const x=v.getContext('2d'),d=x.createImageData(W,H),D=d.data;
+ // ground shadow ratio, blurred (it is smooth, so this only removes noise)
+ let s=new Float32Array(W*H),w=new Float32Array(W*H);let mx=[];for(let i=0;i<W*H;i++){if(b[i*4+1]>0){s[i]=b[i*4]/spp;w[i]=b[i*4+1]/spp;}}
+ for(const R of [4,4]){const blur=(A,dx,n,m)=>{const O=new Float32Array(A.length),sx=dx?1:W,sy=dx?W:1;const N=dx?W:H,M=dx?H:W;for(let j=0;j<M;j++){let q=0;for(let i=-R;i<=R;i++)if(i>=0&&i<N)q+=A[j*sy+i*sx];for(let i=0;i<N;i++){O[j*sy+i*sx]=q;if(i-R>=0)q-=A[j*sy+(i-R)*sx];if(i+R+1<N)q+=A[j*sy+(i+R+1)*sx];}}return O;};s=blur(blur(s,1),0);w=blur(blur(w,1),0);}
+ for(let i=0;i<W*H;i+=97)if(w[i]>0)mx.push(s[i]/w[i]);mx.sort((p,q)=>p-q);const ref=o.ref||mx[mx.length*.97|0]||1;const g=o.shadow||[.12,.02,.05];
+ let haze=0;if(o.mode==2){const q=[];for(let y=H*.6|0;y<H*.7;y+=3)for(let X=W*.4|0;X<W*.6;X+=3)q.push(a[(y*W+X)*4]/spp);q.sort((m,n)=>m-n);haze=q[q.length*.8|0];} // the flat reflection of the room would gray the plate
+ for(let y=0;y<H;y++)for(let X=0;X<W;X++){const i=(y*W+X),j=((H-1-y)*W+X)*4;const al=Math.min(1,a[i*4+3]/spp);let sh=w[i]>0?1-Math.min(1,s[i]/w[i]/ref):0;sh=Math.max(0,sh-.012)*1.0;
+  if(o.mode==2){const l=tm(Math.max(0,a[i*4]/spp-haze));D[j]=D[j+1]=D[j+2]=255;D[j+3]=Math.min(255,l*255*(o.gain||1));continue;}
+  const A=al+(1-al)*sh*(o.sk||.8);for(let c=0;c<3;c++){const col=al>0?tm(a[i*4+c]/Math.max(1e-6,a[i*4+3])):0;D[j+c]=A>0?255*(col*al+g[c]*(1-al)*sh*(o.sk||.8))/A:0;}D[j+3]=A*255;if(o.opaque){D[j+3]=255;}}
+ x.putImageData(d,0,0);return v;}
+</script>

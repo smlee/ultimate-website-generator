@@ -6,7 +6,7 @@ The main idea is order. The agent learns what the site is for, then who visits i
 
 [![A made-up synthesizer shop: someone plays the instrument in the browser, the sand on it forms patterns, and the whole site changes color](examples/quern-synthesizer/demo.webp)](https://smlee.github.io/ultimate-website-generator/)
 
-**[Play it yourself](https://smlee.github.io/ultimate-website-generator/)** or **[watch the video with sound](https://smlee.github.io/ultimate-website-generator/quern.mp4)** (22 seconds). Quern is a made-up synthesizer maker. UWG and the Impeccable skill took it through the first five steps, up to an approved sample website. [See how it was made.](examples/quern-synthesizer/README.md)
+**[Play it yourself](https://smlee.github.io/ultimate-website-generator/)** or **[watch the video with sound](https://smlee.github.io/ultimate-website-generator/quern.mp4)** (22 seconds). Quern is a made-up synthesizer maker. UWG and the Impeccable skill took it through the first five steps, up to an approved sample website. Its pictures are made with code, with no image generator: [here is a short snippet that shows how](examples/quern-synthesizer/render/snippet.html). [See how it was made.](examples/quern-synthesizer/README.md)
 
 ## Who it suits
 
